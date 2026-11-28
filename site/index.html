@@ -93,12 +93,46 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:0}
 .st-cinza{background:var(--bg2);color:var(--ink3)}
 .perim-ctl{display:flex;flex-direction:column;gap:8px}
 .areas{display:flex;flex-direction:column;gap:2px}
-.area{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px;border-top:1px solid var(--line)}
+.area{font-size:13px;border-top:1px solid var(--line);padding:6px 0}
+.area .lin{display:flex;align-items:center;gap:8px}
 .area .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;cursor:text}
 .area.off .nm{color:var(--ink3)}
-.area .lx{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
-.area .lx:hover{background:var(--bg2);color:#c92a2a}
-.area .n{font-size:11px;color:var(--ink3)}
+.area .lx{width:28px;height:28px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--ink3)}
+.area .lx:hover,.area .lx.on{background:var(--bg2);color:var(--ink)}
+.area .lx.apaga:hover{color:#c92a2a}
+.area .n{font-size:11px;color:var(--ink3);white-space:nowrap}
+.area input.renomear{flex:1;min-width:0;font:inherit;padding:3px 8px;border-radius:6px;border:1px solid var(--ink3);background:var(--bg);color:var(--ink)}
+.area-menu{display:flex;flex-wrap:wrap;gap:6px;padding:6px 0 2px 42px}
+.area-menu button,.preset-card .pe button{font-size:12px;font-weight:500;padding:4px 10px;border-radius:999px;border:1px solid var(--line);color:var(--ink2)}
+.area-menu button:hover,.preset-card .pe button:hover{color:var(--ink);border-color:var(--ink3)}
+.area-menu .perigo,.preset-card .pe .perigo{color:#c92a2a}
+.rua .nm{cursor:default;white-space:normal;line-height:1.3}
+.rua .nm small{display:block;font-size:11px;color:var(--ink3)}
+.rua-nova{display:flex;gap:6px}
+.rua-nova input,.preset-novo input,.preset-card input{flex:1;min-width:0;font:inherit;font-size:13px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.linkzinho{font-size:12px;color:var(--ink3);text-decoration:underline;white-space:nowrap}
+.linkzinho:hover{color:var(--ink)}
+.presets{display:flex;flex-direction:column;gap:8px}
+.preset-chips{display:flex;flex-wrap:wrap;gap:6px}
+.preset-chips button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:5px 11px;border-radius:999px;border:1px solid var(--line);font-size:12.5px;color:var(--ink2)}
+.preset-chips button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.preset-chips button.mudou:after{content:" •";color:var(--warn);font-weight:700}
+.preset-chips .salvar{border-style:dashed}
+.preset-novo,.preset-card{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg2)}
+.preset-novo .botoes .botao{background:var(--bg)}
+.preset-novo .botoes .botao.prim{background:var(--acc)}
+.preset-card input{font-weight:600}
+.preset-card .pills{display:flex;flex-wrap:wrap;gap:5px}
+.preset-card .pills button{font-size:12px;padding:3px 9px;border-radius:7px;background:var(--bg);border:1px solid var(--line);color:var(--ink2);text-align:left}
+.preset-card .pills button:hover{color:var(--ink);border-color:var(--ink3)}
+.preset-card .aviso-mud{font-size:12px;color:var(--warn);font-weight:600}
+.preset-card .pe{display:flex;flex-wrap:wrap;gap:6px}
+.preset-card .pe button{background:var(--bg)}
+.preset-card .botoes .botao{background:var(--bg)}
+.preset-card .botoes .botao.prim{background:var(--acc)}
+.grupo.pisca{animation:pisca 1.6s ease-out}
+@keyframes pisca{0%,35%{box-shadow:0 0 0 8px color-mix(in srgb,var(--perim) 28%,transparent);background:color-mix(in srgb,var(--perim) 12%,transparent);border-radius:6px}100%{box-shadow:0 0 0 8px transparent;background:transparent;border-radius:6px}}
+.painel>.grupo{flex:none}
 .perim-ctl .linha{display:flex;align-items:center;justify-content:space-between;font-size:13px}
 .botao{padding:8px 12px;border-radius:8px;border:1px solid var(--line);font-size:13px;font-weight:500;text-align:center}
 .botao.prim{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
@@ -324,10 +358,14 @@ body.com-amp{overflow:hidden}
 :root[data-theme="dark"] .etq.ativo{background:#2f7d55;color:#fff}
 @media (pointer:fine){.etq{font-size:13px}.clu{font-size:13.5px}}
 .clu{border-radius:50%;background:var(--clu);color:var(--clu-ink);display:grid;place-items:center;font:600 12px Inter,sans-serif;box-shadow:0 0 0 3px color-mix(in srgb,var(--clu) 18%,transparent);cursor:pointer}
-.aviso-perim{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:900;background:var(--acc);color:var(--acc-ink);font-size:13px;padding:8px 14px;border-radius:999px;display:none;white-space:nowrap}
+.aviso-perim{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:900;background:var(--acc);color:var(--acc-ink);font-size:13px;padding:8px 14px;border-radius:999px;display:none;width:max-content;max-width:calc(100% - 20px);text-align:center}
+.perim-flut{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:1100;display:flex;gap:8px;white-space:nowrap}
+.perim-flut[hidden]{display:none}
+.perim-flut .botao{background:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.perim-flut .botao.prim{background:var(--acc)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--acc);color:var(--acc-ink);padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:.2s;z-index:3000;pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%)}
-.toast.com-acao.on{pointer-events:auto;display:flex;align-items:center;gap:12px;white-space:nowrap}
+.toast.com-acao.on{pointer-events:auto;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 24px)}
 .toast button{color:inherit;font-weight:700;text-decoration:underline}
 
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:24px;max-width:400px;width:calc(100% - 32px)}
@@ -365,6 +403,10 @@ dialog p{font-size:13px;color:var(--ink2)}
 
 <div class="app">
   <aside class="painel" id="painel">
+    <div class="grupo" id="grupoPresets">
+      <h3>Meus filtros salvos</h3>
+      <div class="presets" id="presets"></div>
+    </div>
     <div class="grupo">
       <h3>Imóveis para</h3>
       <div class="chips" id="fNeg"><button data-v="aluguel">Alugar</button><button data-v="venda">Comprar</button><button data-v="ambos">Os dois</button></div>
@@ -430,7 +472,16 @@ dialog p{font-size:13px;color:var(--ink2)}
           <button class="botao" id="btCancelar">Cancelar</button>
           <button class="botao prim" id="btSalvar">Salvar</button>
         </div>
-        <div class="nota">Ligue/desligue cada área para filtrar na hora. Em "Editar": arraste um ponto branco para movê-lo; clique (ou arraste) no ponto verde do meio de um lado para criar um ponto; botão direito num ponto apaga o ponto. Áreas novas ou ampliadas recebem anúncios na próxima atualização (até 1 hora).</div>
+        <div class="nota">Ligue/desligue cada área para filtrar na hora. Toque no nome para renomear; em ⋯ há duplicar e editar só aquele desenho. Em "Editar": arraste um ponto branco para movê-lo; clique (ou arraste) no ponto verde do meio de um lado para criar um ponto; botão direito num ponto apaga o ponto. Áreas novas ou ampliadas recebem anúncios na próxima atualização (até 1 hora).</div>
+      </div>
+    </div>
+    <div class="grupo">
+      <h3>Ruas ocultas</h3>
+      <div class="perim-ctl">
+        <div class="areas" id="ruas"></div>
+        <form class="rua-nova" id="ruaNova"><input id="ruaTxt" list="ruasLista" placeholder="Nome da rua" autocomplete="off" aria-label="Rua para ocultar"><button class="botao">Ocultar</button></form>
+        <datalist id="ruasLista"></datalist>
+        <div class="nota">Anúncios dessas ruas não aparecem. Desligue a chave para voltar a vê-los. Anúncio sem rua informada não é afetado.</div>
       </div>
     </div>
   </aside>
@@ -439,6 +490,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="banc-aviso" id="bancAviso" hidden></div>
     <div id="mapa"></div>
     <div class="aviso-perim" id="avisoPerim">Editando perímetro — arraste os pontos</div>
+    <div class="perim-flut" id="perimFlut" hidden><button type="button" class="botao" data-perim="btCancelar">Cancelar</button><button type="button" class="botao prim" data-perim="btSalvar">Salvar desenho</button></div>
     <div class="vista-lista" id="vistaLista">
       <div class="cab-lista">
         <div class="meta num" id="contLista"></div>
@@ -462,7 +514,7 @@ dialog p{font-size:13px;color:var(--ink2)}
 
 <dialog id="dlgConta">
   <h2 id="dlgTitulo">Sincronizar entre aparelhos</h2>
-  <p id="dlgTexto">Entre com sua conta Google. Favoritos, ocultos, vistos e perímetro passam a valer em todos os aparelhos em que você entrar com a mesma conta.</p>
+  <p id="dlgTexto">Entre com sua conta Google. Favoritos, ocultos, vistos, perímetro, filtros salvos e ruas ocultas passam a valer em todos os aparelhos em que você entrar com a mesma conta.</p>
   <button class="google" id="btGoogle"><svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span>Entrar com Google</span></button>
   <div class="botoes"><button class="botao" id="btFechar">Fechar</button><button class="botao" id="btSairConta" style="display:none">Sair desta conta</button></div>
 </dialog>
@@ -510,7 +562,10 @@ let DADOS = {anuncios: []};
 let CONFIG = {};
 // "vistos" é o nome antigo da marcação que hoje é "oculto"; "abertos" marca sozinho o que já foi clicado
 let MEM = LS.get('memoria', {favoritos:{}, vistos:{}, abertos:{}, perimetro:null, perimetro_t:0});
-MEM.favoritos ||= {}; MEM.vistos ||= {}; MEM.abertos ||= {};
+MEM.favoritos ||= {}; MEM.vistos ||= {}; MEM.abertos ||= {}; MEM.presets ||= {}; MEM.ruas ||= {};
+// rua que já começa oculta; t:1 faz qualquer mudança feita na tela (aqui ou noutro aparelho) valer mais
+const RUA_INICIAL = 'niteroi:araujo pimenta';
+MEM.ruas[RUA_INICIAL] ||= {v:true, nome:'Rua Doutor Araújo Pimenta', cidade:'Niterói', t:1};
 const st0 = LS.get('filtros3', {}); if (st0.fontes && !st0.fontesV2) { st0.fontes = [...new Set([...st0.fontes, 'Chaves na Mão', 'Imovelweb', 'Imobiliárias'])]; st0.fontesV2 = 1; LS.set('filtros3', st0); }
 // fonte nova (Loft) entra ligada para quem já tinha filtros salvos
 function fontesNovas(o){ if (o && o.fontes && !o.fontesV3) { o.fontes = [...new Set([...o.fontes, 'Loft'])]; o.fontesV3 = 1; } return o; }
@@ -674,10 +729,10 @@ const Nuvem = {
       toast('Sem permissão para ler a memória desta conta');
     }
   },
-  serializar(m){ return {favoritos: m.favoritos, vistos: m.vistos, abertos: m.abertos || {}, perimetro: JSON.stringify(m.perimetro || null), perimetro_t: m.perimetro_t || 0,
+  serializar(m){ return {favoritos: m.favoritos, vistos: m.vistos, abertos: m.abertos || {}, presets: m.presets || {}, ruas: m.ruas || {}, perimetro: JSON.stringify(m.perimetro || null), perimetro_t: m.perimetro_t || 0,
     filtros: JSON.stringify(m.filtros || null), filtros_t: m.filtros_t || 0}; },
   ler(d){ let p = null, f = null; try { p = JSON.parse(d.perimetro || 'null'); } catch {} try { f = JSON.parse(d.filtros || 'null'); } catch {}
-    return {favoritos: d.favoritos || {}, vistos: d.vistos || {}, abertos: d.abertos || {}, perimetro: p, perimetro_t: d.perimetro_t || 0, filtros: f, filtros_t: d.filtros_t || 0}; },
+    return {favoritos: d.favoritos || {}, vistos: d.vistos || {}, abertos: d.abertos || {}, presets: d.presets || {}, ruas: d.ruas || {}, perimetro: p, perimetro_t: d.perimetro_t || 0, filtros: f, filtros_t: d.filtros_t || 0}; },
   // marca que o site foi usado (no máximo uma vez por hora); a coleta automática pausa após 7 dias sem uso
   async registrarUso(){
     if (!this.user) return;
@@ -707,7 +762,7 @@ const Nuvem = {
 // junta duas memórias: em cada anúncio vale a marcação mais recente
 function juntar(a, b){
   const m = {favoritos:{}, vistos:{}, abertos:Object.assign({}, a.abertos || {}, b.abertos || {}), perimetro:null, perimetro_t:0};
-  for (const k of ['favoritos','vistos']) {
+  for (const k of ['favoritos','vistos','presets','ruas']) {
     m[k] = Object.assign({}, a[k] || {});
     for (const [id, v] of Object.entries(b[k] || {})) if (!m[k][id] || (m[k][id].t || 0) <= (v.t || 0)) m[k][id] = v;
   }
@@ -767,7 +822,7 @@ $('#conta').onclick = () => {
   const u = Nuvem.user;
   if (!Nuvem.ok) { $('#dlgTitulo').textContent = 'Sincronização ainda não configurada'; $('#dlgTexto').textContent = 'O login com Google será ativado assim que o projeto Firebase estiver configurado. Por enquanto as marcações ficam só neste aparelho.'; $('#btGoogle').style.display = 'none'; $('#btSairConta').style.display = 'none'; }
   else if (u) { $('#dlgTitulo').textContent = 'Conectado'; $('#dlgTexto').textContent = `Você está sincronizando como ${u.email}. Entre com a mesma conta nos outros aparelhos.`; $('#btGoogle').style.display = 'none'; $('#btSairConta').style.display = ''; }
-  else { $('#dlgTitulo').textContent = 'Sincronizar entre aparelhos'; $('#dlgTexto').textContent = 'Entre com sua conta Google. Favoritos, ocultos, vistos e perímetro passam a valer em todos os aparelhos em que você entrar com a mesma conta.'; $('#btGoogle').style.display = ''; $('#btSairConta').style.display = 'none'; }
+  else { $('#dlgTitulo').textContent = 'Sincronizar entre aparelhos'; $('#dlgTexto').textContent = 'Entre com sua conta Google. Favoritos, ocultos, vistos, perímetro, filtros salvos e ruas ocultas passam a valer em todos os aparelhos em que você entrar com a mesma conta.'; $('#btGoogle').style.display = ''; $('#btSairConta').style.display = 'none'; }
   $('#dlgConta').showModal();
 };
 $('#btGoogle').onclick = () => { $('#dlgConta').close(); Nuvem.entrar(); };
@@ -821,8 +876,28 @@ function naFaixa(k, v){
   const [a, b] = st.faixas[k];
   return v >= a && (b >= LIMITES[k] || v <= b);   // no topo da régua = sem teto
 }
+/* ================= ruas ocultas ================= */
+const semAcento = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const TIPOS_RUA = {r:'rua', rua:'rua', av:'avenida', avenida:'avenida', tv:'travessa', trav:'travessa', travessa:'travessa', al:'alameda', alameda:'alameda', est:'estrada', estr:'estrada', estrada:'estrada', praca:'praca', pca:'praca', pc:'praca', ladeira:'ladeira', lad:'ladeira'};
+const ABREV_RUA = {prof:'professor', gen:'general', cel:'coronel', mal:'marechal', alm:'almirante', sen:'senador', dep:'deputado', pres:'presidente', visc:'visconde', mq:'marques', eng:'engenheiro', cap:'capitao', ten:'tenente', sto:'santo', sta:'santa'};
+// "Rua Dr. Araújo Pimenta, 402" e "Rua Doutor Araújo Pimenta" são a mesma rua: tipo e nome sem título nem número
+function partesRua(end){
+  const p = semAcento(end).split(/,| - /)[0].replace(/[^a-z0-9 ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  const tipo = p.length > 1 && TIPOS_RUA[p[0]] ? TIPOS_RUA[p.shift()] : '';
+  while (p.length > 1 && /^(\d+|n|no|numero)$/.test(p[p.length - 1])) p.pop();
+  return {tipo, nome: p.filter(w => !/^(dr|dra|doutor|doutora)$/.test(w)).map(w => ABREV_RUA[w] || w).join(' ')};
+}
+const ruaDe = x => x._rua || (x._rua = Object.assign(partesRua(x.endereco), {cidade: semAcento(x.cidade)}));
+const entradasRua = () => Object.entries(MEM.ruas).filter(([, r]) => !r.x).map(([k, r]) => Object.assign({k}, r));
+const regraRua = r => Object.assign(partesRua(r.nome), {c: semAcento(r.cidade)});
+const regrasRua = () => entradasRua().filter(r => r.v).map(regraRua);
+const casaRua = (a, r) => a.nome === r.nome && (!r.c || a.cidade === r.c) && (!r.tipo || !a.tipo || a.tipo === r.tipo);
+function ruaOculta(x, regras){ if (!x.endereco || !regras.length) return false; const a = ruaDe(x); return regras.some(r => casaRua(a, r)); }
+
 function filtrar(){
+  const regras = regrasRua();
   return DADOS.anuncios.filter(x =>
+    !ruaOculta(x, regras) &&
     st.fontes.includes(x.fonte) &&
     (st.neg === 'ambos' || (x.neg || 'aluguel') === st.neg) &&
     (x.neg === 'venda' ? naFaixa('preco', x.preco) && naFaixa('condominio', x.condominio || 0)
@@ -959,6 +1034,7 @@ function tambem(x){
   });
   return `<div class="tambem">Também em: ${links.join(', ')}</div>`;
 }
+const linkRua = x => x.endereco ? ` <button class="linkzinho" data-a="semrua" data-id="${esc(x.id)}" title="Esconder todos os anúncios desta rua">ocultar rua</button>` : '';
 function acoes(x, noCartao){
   return `<div class="acoes">
     <button data-a="copiar" data-id="${esc(x.id)}">Copiar link</button>
@@ -1028,7 +1104,7 @@ async function abrirAmpliado(x){
           ${x.iptu ? `<span>IPTU${x.neg === 'venda' ? '' : ' (à parte)'}</span><span>${brl(x.iptu)}</span>` : ''}
         </div>
         <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
-        <div class="local">${local}${x.aprox ? ' <span class="meta">(local aproximado)</span>' : ''}</div>
+        <div class="local">${local}${x.aprox ? ' <span class="meta">(local aproximado)</span>' : ''}${linkRua(x)}</div>
         <div class="meta">${quandoTxt(x)}${x.anunciante ? ' · ' + esc(x.anunciante) : ''}</div>
         ${contato(x)}
         ${tambem(x)}
@@ -1100,7 +1176,7 @@ function card(x){
       ${precoGrande(x)}
       <div class="quebra num">${x.neg === 'venda' ? '' : 'Aluguel ' + brl(x.aluguel) + ' · '}Cond. ${x.condominio ? brl(x.condominio) : '—'}${x.iptu ? ' · IPTU ' + brl(x.iptu) : ''}</div>
       <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
-      <div class="local">${esc([x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '))}</div>
+      <div class="local">${esc([x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '))}${linkRua(x)}</div>
       <div class="meta">${quandoTxt(x)}${x.anunciante ? ' · ' + esc(x.anunciante) : ''}</div>
       ${contato(x)}
       ${descricao(x)}
@@ -1128,7 +1204,7 @@ function popup(x){
         ${x.iptu ? `<span>IPTU${x.neg === 'venda' ? '' : ' (à parte)'}</span><span>${brl(x.iptu)}</span>` : ''}
       </div></div><div>
       <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
-      <div class="local">${esc([x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '))}</div>
+      <div class="local">${esc([x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '))}${linkRua(x)}</div>
       <div class="meta">${quandoTxt(x)}${x.anunciante ? ' · ' + esc(x.anunciante) : ''}</div>
       ${contato(x)}
       </div></div>
@@ -1269,15 +1345,46 @@ function contarNaArea(f){
   return DADOS.anuncios.filter(x => x.lat != null &&
     (dentroAnel(x.lng, x.lat, anel) || pertoDaBorda(x.lng, x.lat, anel, margemDe(x)))).length;
 }
+let areaMenu = null, areaNome = null;   // área com as opções abertas / sendo renomeada
 function desenharAreas(){
   const fs = (MEM.perimetro && MEM.perimetro.features) || [];
-  $('#areas').innerHTML = fs.map(f => `
-    <div class="area ${f.properties.ativo === false ? 'off' : ''}" data-id="${esc(f.properties.id)}">
-      <label class="switch" title="Ligar/desligar esta área"><input type="checkbox" data-area="liga" ${f.properties.ativo === false ? '' : 'checked'}><span></span></label>
-      <button class="nm" data-area="nome" title="Clique para renomear">${esc(f.properties.nome)}</button>
-      <span class="n num">${contarNaArea(f).toLocaleString('pt-BR')}</span>
-      <button class="lx" data-area="apaga" title="Apagar esta área" aria-label="Apagar área">✕</button>
-    </div>`).join('') || '<div class="nota">Nenhuma área desenhada.</div>';
+  if (areaNome && document.activeElement && document.activeElement.matches('#areas input.renomear')) return;   // não apaga o que está sendo digitado
+  $('#areas').innerHTML = fs.map(f => { const p = f.properties; return `
+    <div class="area ${p.ativo === false ? 'off' : ''}" data-id="${esc(p.id)}">
+      <div class="lin">
+        <label class="switch" title="Ligar/desligar esta área"><input type="checkbox" data-area="liga" ${p.ativo === false ? '' : 'checked'}><span></span></label>
+        ${areaNome === p.id ? `<input class="renomear" value="${esc(p.nome)}" maxlength="60" aria-label="Nome da área">`
+          : `<button class="nm" data-area="nome" title="Clique para renomear">${esc(p.nome)}</button>`}
+        <span class="n num">${contarNaArea(f).toLocaleString('pt-BR')}</span>
+        <button class="lx ${areaMenu === p.id ? 'on' : ''}" data-area="menu" title="Renomear, duplicar, editar ou apagar" aria-label="Opções da área">⋯</button>
+      </div>
+      ${areaMenu === p.id ? `<div class="area-menu"><button data-area="nome">Renomear</button><button data-area="duplica">Duplicar</button><button data-area="desenho">Editar desenho</button><button class="perigo" data-area="apaga">Apagar</button></div>` : ''}
+    </div>`; }).join('') || '<div class="nota">Nenhuma área desenhada.</div>';
+  const i = $('#areas input.renomear');
+  if (i) { i.focus(); i.select(); }
+}
+const areaPorId = id => ((MEM.perimetro && MEM.perimetro.features) || []).find(f => f.properties.id === id);
+function gravarNome(input){
+  const id = input.closest('.area').dataset.id, f = areaPorId(id), nome = input.value.trim().slice(0, 60);
+  if (areaNome !== id) return;
+  areaNome = null; input.blur();
+  if (f && nome && nome !== f.properties.nome) { f.properties.nome = nome; salvarAreas('Área renomeada'); } else desenharAreas();
+}
+// "Ingá" → "Ingá (2)" → "Ingá (3)"
+function nomeDaCopia(nome){
+  const base = nome.replace(/ \(\d+\)$/, ''), usados = new Set(MEM.perimetro.features.map(f => f.properties.nome));
+  let n = 2; while (usados.has(`${base} (${n})`)) n++;
+  return `${base} (${n})`;
+}
+function duplicarArea(id){
+  const i = MEM.perimetro.features.findIndex(f => f.properties.id === id); if (i < 0) return;
+  const orig = MEM.perimetro.features[i], copia = JSON.parse(JSON.stringify(orig));
+  copia.properties.id = 'a' + Date.now().toString(36);
+  copia.properties.nome = nomeDaCopia(orig.properties.nome);
+  copia.properties.ativo = true; orig.properties.ativo = false;
+  MEM.perimetro.features.splice(i + 1, 0, copia);
+  areaMenu = copia.properties.id;
+  salvarAreas(`Criada "${copia.properties.nome}"; a original ficou desligada`);
 }
 function salvarAreas(msg){
   MEM.perimetro_t = Date.now();
@@ -1287,6 +1394,13 @@ function salvarAreas(msg){
   redesenhar();
   if (msg) toast(msg);
 }
+$('#areas').addEventListener('keydown', e => {
+  if (!e.target.matches('input.renomear')) return;
+  if (e.key === 'Enter') { e.preventDefault(); gravarNome(e.target); }
+  if (e.key === 'Escape') { areaNome = null; e.target.blur(); desenharAreas(); }
+});
+// ao sair do campo grava; a pausa deixa o clique noutro botão acontecer antes de redesenhar
+$('#areas').addEventListener('focusout', e => { const i = e.target; if (i.matches('input.renomear')) setTimeout(() => { if (i.isConnected) gravarNome(i); }, 150); });
 $('#areas').addEventListener('change', e => {
   if (e.target.dataset.area !== 'liga') return;
   const id = e.target.closest('.area').dataset.id;
@@ -1298,12 +1412,15 @@ $('#areas').addEventListener('click', e => {
   const b = e.target.closest('[data-area]'); if (!b || b.dataset.area === 'liga') return;
   const id = b.closest('.area').dataset.id;
   const i = MEM.perimetro.features.findIndex(f => f.properties.id === id), f = MEM.perimetro.features[i];
-  if (b.dataset.area === 'nome') {
-    const nome = prompt('Nome da área:', f.properties.nome);
-    if (nome && nome.trim()) { f.properties.nome = nome.trim().slice(0, 60); salvarAreas(); }
-  } else if (b.dataset.area === 'apaga') {
+  const acao = b.dataset.area;
+  if (editando) { toast('Salve ou cancele a edição do desenho primeiro'); return; }
+  if (acao === 'menu') { areaMenu = areaMenu === id ? null : id; desenharAreas(); }
+  else if (acao === 'nome') { areaNome = id; desenharAreas(); }
+  else if (acao === 'duplica') duplicarArea(id);
+  else if (acao === 'desenho') editarArea(id);
+  else if (acao === 'apaga') {
     if (confirm(`Apagar a área "${f.properties.nome}"? Para só esconder, use o botão de ligar/desligar.`)) {
-      MEM.perimetro.features.splice(i, 1); salvarAreas('Área apagada');
+      MEM.perimetro.features.splice(i, 1); areaMenu = null; salvarAreas('Área apagada');
     }
   }
 });
@@ -1312,16 +1429,26 @@ $('#areas').addEventListener('click', e => {
 mapa.pm.setGlobalOptions({snappable:false, allowSelfIntersection:false,
   templineStyle:{color:'#2f7d55'}, hintlineStyle:{color:'#2f7d55', dashArray:'5 5'},
   pathOptions:{color:'#2f7d55', weight:2, fillOpacity:.05}});
-let editando = false;
-function modoEdicao(on){
-  editando = on;
+let editando = false, editandoSo = null;   // editandoSo: só uma área aparece e pode ser mexida
+function modoEdicao(on, so){
+  editando = on; editandoSo = on ? so || null : null;
   $('#perimBotoes').style.display = on ? 'none' : 'flex';
   $('#perimSalvar').style.display = on ? 'flex' : 'none';
   $('#avisoPerim').style.display = on ? 'block' : 'none';
-  if (on) { camadaPerim.eachLayer(l => l.pm.enable({allowSelfIntersection:false, hideMiddleMarkers:false, addVertexOn:'click', removeVertexOn:'contextmenu', preventMarkerRemoval:false})); mapa.removeLayer(camadaPinos); }
+  $('#perimFlut').hidden = !on;
+  if (on) { camadaPerim.eachLayer(l => { if (foraDaEdicao(l)) { l.setStyle({opacity:0, fillOpacity:0}); return; } l.pm.enable({allowSelfIntersection:false, hideMiddleMarkers:false, addVertexOn:'click', removeVertexOn:'contextmenu', preventMarkerRemoval:false}); }); mapa.removeLayer(camadaPinos); }
   else { camadaPerim.eachLayer(l => l.pm && l.pm.disable()); mapa.pm.disableDraw(); mapa.addLayer(camadaPinos); }
 }
+const foraDaEdicao = l => !!editandoSo && ((l.feature && l.feature.properties) || {}).id !== editandoSo;
+function editarArea(id){
+  const f = areaPorId(id); if (!f) return;
+  if (st.vista !== 'mapa') trocarVista('mapa');
+  fecharPainelCel(); desenharPerimetro(); modoEdicao(true, id);
+  const n = f.properties.nome; $('#avisoPerim').textContent = `Editando "${n.length > 28 ? n.slice(0, 27) + '…' : n}" — arraste os pontos`;
+  setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.geoJSON(f).getBounds(), {padding:[40,40], animate:false}); }, 60);
+}
 mapa.on('pm:create', e => { camadaPerim.addLayer(e.layer); e.layer.pm.enable({allowSelfIntersection:false, hideMiddleMarkers:false, addVertexOn:'click', removeVertexOn:'contextmenu'}); });
+$('#perimFlut').addEventListener('click', e => { const b = e.target.closest('[data-perim]'); if (b) $('#' + b.dataset.perim).click(); });
 $('#btEditar').onclick = () => { if (st.vista !== 'mapa') trocarVista('mapa'); fecharPainelCel(); modoEdicao(true); };
 $('#btNova').onclick = () => { if (st.vista !== 'mapa') trocarVista('mapa'); fecharPainelCel(); modoEdicao(true); mapa.pm.enableDraw('Polygon'); $('#avisoPerim').textContent = 'Clique para marcar os pontos; clique no primeiro para fechar'; };
 $('#btCancelar').onclick = () => { modoEdicao(false); desenharPerimetro(); $('#avisoPerim').textContent = 'Editando perímetro — arraste os pontos'; };
@@ -1345,7 +1472,7 @@ $('#btSalvar').onclick = () => {
   redesenhar();
   toast(feats.length ? 'Perímetro salvo' : 'Perímetro removido');
 };
-camadaPerim.on('contextmenu', e => { if (editando && confirm('Apagar esta área do perímetro?')) camadaPerim.removeLayer(e.layer); });
+camadaPerim.on('contextmenu', e => { if (editando && !foraDaEdicao(e.layer) && confirm('Apagar esta área do perímetro?')) camadaPerim.removeLayer(e.layer); });
 // a contagem de anúncios por área usa os dados carregados
 
 /* ================= lista ================= */
@@ -1380,7 +1507,7 @@ function redesenhar(){
   mapa.closePopup();
   desenharMapa();
   if (st.vista !== 'mapa') { const y = $('#vistaLista').scrollTop; desenharLista(); while (mostrados < listaAtual.length && $('#vistaLista').scrollHeight - 800 < y) maisLista(); $('#vistaLista').scrollTop = y; }
-  pintarStatus(); pintarMostrar();
+  pintarStatus(); pintarMostrar(); desenharRuas(); pintarPresets();
   guardarFiltros();
 }
 function pintarStatus(){ $('#status').textContent = `${visiveis.length.toLocaleString('pt-BR')} anúncios · atualizado ${DADOS.gerado ? quando(DADOS.gerado) : '—'}`; }
@@ -1461,9 +1588,10 @@ document.addEventListener('click', e => {
 });
 pintarMostrar();
 // sliders de faixa: duas alças na mesma régua
-function textoFaixa(k){
-  const [a, b] = st.faixas[k], topo = b >= LIMITES[k];
-  const f = k === 'area' ? (v => v + ' m²') : brl;
+function textoFaixa(k, faixa = st.faixas[k], curto = false){
+  const [a, b] = faixa, topo = b >= LIMITES[k];
+  const mil = v => v >= 1e6 ? `R$ ${(v / 1e6).toLocaleString('pt-BR')} mi` : `R$ ${(v / 1e3).toLocaleString('pt-BR')} mil`;
+  const f = k === 'area' ? (v => v + ' m²') : curto && k === 'preco' ? mil : brl;
   if (a <= 0 && topo) return 'qualquer';
   if (a <= 0) return 'até ' + f(b);
   if (topo) return 'a partir de ' + f(a);
@@ -1594,6 +1722,7 @@ document.addEventListener('click', e => {
   }
   const id = b.dataset.id; const x = porId(id); if (!x) return;
   if (a === 'abrir') { marcarAberto(id); return; }   // o link segue normalmente
+  if (a === 'semrua') { e.stopPropagation(); fecharAmpliado(); ocultarRua(x.endereco, x.cidade); return; }
   if (a === 'copiar') { copiar(x.url); return; }
   if (a === 'copiartel') { copiar(x.zap || x.tel); return; }
   if (a === 'tel') { e.stopPropagation(); b.closest('.contato').classList.toggle('aberto'); return; }
@@ -1650,6 +1779,207 @@ function soltar(e){
 }
 document.addEventListener('pointerup', soltar, true);
 document.addEventListener('pointercancel', soltar, true);
+
+/* ================= ruas ocultas: lista na lateral ================= */
+function gravarRua(k, mudancas){
+  MEM.ruas[k] = Object.assign({}, MEM.ruas[k], mudancas, {t: Date.now()});
+  LS.set('memoria', MEM); Nuvem.marcacao('ruas', {[k]: MEM.ruas[k]});
+}
+function chaveRua(nome, cidade){
+  const p = partesRua(nome);
+  return `${semAcento(cidade)}:${p.tipo && p.tipo !== 'rua' ? p.tipo + ' ' : ''}${p.nome}`;
+}
+function ocultarRua(endereco, cidade = ''){
+  const limpo = e => String(e).split(/,| - /)[0].replace(/\s+(n[ºo.]*\s*)?\d+$/i, '').trim();
+  let nome = limpo(endereco);
+  if (partesRua(nome).nome.length < 3) { toast('Digite o nome da rua'); return false; }
+  if (!cidade) {   // digitado sem cidade: se a rua só aparece numa, usa o nome e a cidade dos anúncios
+    const r0 = Object.assign(partesRua(nome), {c:''}), ach = DADOS.anuncios.filter(x => x.endereco && casaRua(ruaDe(x), r0));
+    const cidades = [...new Set(ach.map(x => x.cidade))];
+    if (cidades.length === 1 && cidades[0]) { cidade = cidades[0]; nome = limpo(ach[0].endereco); }
+  }
+  const k = chaveRua(nome, cidade), antes = MEM.ruas[k] && Object.assign({}, MEM.ruas[k]);
+  gravarRua(k, {v:true, x:false, nome: antes && !antes.x ? antes.nome : nome, cidade});
+  redesenhar();
+  const r = regraRua(MEM.ruas[k]), n = DADOS.anuncios.filter(x => x.endereco && casaRua(ruaDe(x), r)).length;
+  toast(n ? `${MEM.ruas[k].nome}: ${n} anúncio${n > 1 ? 's' : ''} escondido${n > 1 ? 's' : ''}` : `${nome} na lista; nenhum anúncio com esse nome agora`,
+    'Desfazer', () => { gravarRua(k, antes ? {v: antes.v, x: !!antes.x} : {x:true}); redesenhar(); });
+  return true;
+}
+function desenharRuas(){
+  const L = entradasRua().sort((a, b) => a.nome.localeCompare(b.nome, 'pt')), regras = L.map(regraRua), n = L.map(() => 0);
+  if (regras.length) for (const x of DADOS.anuncios) { if (!x.endereco) continue; const a = ruaDe(x); regras.forEach((r, i) => { if (casaRua(a, r)) n[i]++; }); }
+  $('#ruas').innerHTML = L.map((r, i) => `
+    <div class="area rua ${r.v ? '' : 'off'}" data-k="${esc(r.k)}"><div class="lin">
+      <label class="switch" title="Ligada: a rua fica escondida"><input type="checkbox" ${r.v ? 'checked' : ''} aria-label="Esconder esta rua"><span></span></label>
+      <span class="nm">${esc(r.nome)}<small>${esc([r.cidade, r.v ? (n[i] ? `${n[i]} anúncio${n[i] > 1 ? 's' : ''} escondido${n[i] > 1 ? 's' : ''}` : '') : 'aparecendo'].filter(Boolean).join(' · '))}</small></span>
+      <button class="lx apaga" type="button" title="Tirar da lista" aria-label="Tirar da lista">✕</button>
+    </div></div>`).join('') || '<div class="nota">Nenhuma rua oculta.</div>';
+}
+$('#ruas').addEventListener('change', e => {
+  const k = e.target.closest('.rua').dataset.k;
+  gravarRua(k, {v: e.target.checked, x:false}); redesenhar();
+  toast(e.target.checked ? `${MEM.ruas[k].nome} escondida` : `${MEM.ruas[k].nome} voltou a aparecer`);
+});
+$('#ruas').addEventListener('click', e => {
+  const b = e.target.closest('.lx'); if (!b) return;
+  const k = b.closest('.rua').dataset.k, nome = MEM.ruas[k].nome;
+  gravarRua(k, {x:true}); redesenhar();
+  toast(`${nome} saiu da lista`, 'Desfazer', () => { gravarRua(k, {x:false}); redesenhar(); });
+});
+// sugestões: só montadas quando a pessoa toca no campo
+let ruasMontadas = '';
+$('#ruaTxt').addEventListener('focus', () => {
+  const marca = DADOS.gerado + ':' + DADOS.anuncios.length; if (marca === ruasMontadas) return; ruasMontadas = marca;
+  const m = new Map();
+  for (const x of DADOS.anuncios) {
+    if (!x.endereco) continue;
+    const a = ruaDe(x), k = a.cidade + ':' + a.tipo + ':' + a.nome; if (a.nome.length < 3) continue;
+    const e = m.get(k) || {n:0, txt: `${x.endereco.split(/,| - /)[0].replace(/\s+\d+$/, '')} · ${x.cidade || ''}`}; e.n++; m.set(k, e);
+  }
+  $('#ruasLista').innerHTML = [...m.values()].sort((a, b) => b.n - a.n).slice(0, 3000).map(e => `<option value="${esc(e.txt)}"></option>`).join('');
+});
+$('#ruaNova').addEventListener('submit', e => {
+  e.preventDefault();
+  const [nome, cidade] = $('#ruaTxt').value.split(' · ').map(s => s.trim()); if (!nome) return;
+  if (ocultarRua(nome, cidade || '')) { $('#ruaTxt').value = ''; $('#ruaTxt').blur(); }
+});
+
+/* ================= filtros salvos (presets) ================= */
+const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'perim'];
+const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
+let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
+const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort((a, b) => a.id < b.id ? -1 : 1);
+const lerPreset = p => { try { return JSON.parse(p.d); } catch { return null; } };
+function selecaoAtual(){
+  const d = {}; CAMPOS_PRESET.forEach(k => d[k] = st[k]);
+  d.faixas = JSON.parse(JSON.stringify(st.faixas)); d.fontes = st.fontes.slice();
+  d.areas = feicoes().filter(f => f.properties.ativo !== false).map(f => f.properties.id);
+  return d;
+}
+// compara só o que tem efeito: régua escondida não conta como mudança
+function assinatura(d){
+  const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
+  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, !!d.soFav, !!d.perim, f.area,
+    vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
+    (d.fontes || []).slice().sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
+}
+function resumo(d){
+  const r = [], P = (alvo, txt) => r.push({alvo, txt}), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
+  const tem = k => f[k] && (f[k][0] > 0 || f[k][1] < LIMITES[k]);
+  P('#fNeg', {aluguel:'Alugar', venda:'Comprar', ambos:'Alugar e comprar'}[d.neg]);
+  if (vd && tem('preco')) P('.duplo[data-k=preco]', 'Venda: ' + textoFaixa('preco', f.preco, true));
+  if (al && tem('total')) P('.duplo[data-k=total]', 'Aluguel + cond.: ' + textoFaixa('total', f.total));
+  if (al && d.detalhe && tem('aluguel')) P('.duplo[data-k=aluguel]', 'Só aluguel: ' + textoFaixa('aluguel', f.aluguel));
+  if ((vd || d.detalhe) && tem('condominio')) P('.duplo[data-k=condominio]', 'Condomínio: ' + textoFaixa('condominio', f.condominio));
+  if (tem('area')) P('.duplo[data-k=area]', 'Área: ' + textoFaixa('area', f.area));
+  if (d.tipo !== 'todos') P('#fTipo', d.tipo);
+  if (d.quartos) P('#fQuartos', d.quartos + '+ quartos');
+  if (d.banheiros) P('#fBanheiros', d.banheiros + '+ banheiros');
+  if (d.vagas) P('#fVagas', d.vagas + '+ vaga' + (d.vagas > 1 ? 's' : ''));
+  if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias'})[d.novo]);
+  if (d.soFav) P('.painel .mostrar', 'Só favoritos');
+  if (d.fontes.length < FONTES.length) P('#fontes', d.fontes.length === 1 ? d.fontes[0] : `${d.fontes.length} de ${FONTES.length} fontes`);
+  const nomes = feicoes().filter(a => (d.areas || []).includes(a.properties.id)).map(a => a.properties.nome);
+  P('#areas', !d.perim || !nomes.length ? 'Sem limite de perímetro' : 'Áreas: ' + nomes.join(', '));
+  return r;
+}
+function nomeSugerido(){
+  const p = resumo(selecaoAtual());
+  return [p[0].txt, ...p.filter(i => /preco|total|fQuartos/.test(i.alvo)).map(i => i.txt.replace(/^[^:]+: /, ''))].join(' · ').slice(0, 60);
+}
+function gravarPreset(id, mudancas){
+  MEM.presets[id] = Object.assign({id, x:false}, MEM.presets[id], mudancas, {t: Date.now()});
+  LS.set('memoria', MEM); Nuvem.marcacao('presets', {[id]: MEM.presets[id]});
+}
+function pintarPresets(){
+  const box = $('#presets');
+  if (box.contains(document.activeElement) && document.activeElement.matches('input')) return;   // não apaga o que está sendo digitado
+  const L = listaPresets(), atual = selecaoAtual(), sig = assinatura(atual);
+  // o preset aberto fica guardado mesmo antes de os dados da conta chegarem
+  const abertoOk = L.some(p => p.id === presetAberto) ? presetAberto : null;
+  LS.set('preset_aberto', presetAberto);
+  let mudou = false;
+  const chipsHtml = L.map(p => {
+    const d = lerPreset(p), igual = !!d && assinatura(d) === sig, aberto = p.id === abertoOk;
+    if (aberto) mudou = !igual;
+    return `<button type="button" data-preset="${esc(p.id)}" class="${aberto || (igual && !abertoOk) ? 'on' : ''} ${aberto && !igual ? 'mudou' : ''}" aria-expanded="${aberto}">${esc(p.nome)}</button>`;
+  }).join('');
+  let h = `<div class="preset-chips">${chipsHtml}${presetNovo ? '' : `<button type="button" class="salvar" data-pa="novo">+ Salvar ${L.length ? 'novo' : 'os filtros atuais'}</button>`}</div>`;
+  if (presetNovo) h += `<form class="preset-novo"><input value="${esc(nomeSugerido())}" maxlength="60" aria-label="Nome do filtro salvo">
+    <div class="botoes"><button type="button" class="botao" data-pa="cancelar">Cancelar</button><button class="botao prim">Salvar</button></div></form>`;
+  else if (abertoOk) {
+    const p = MEM.presets[abertoOk];
+    h += `<div class="preset-card"><input value="${esc(p.nome)}" maxlength="60" aria-label="Nome do filtro salvo" title="Toque para renomear">
+      <div class="pills">${resumo(atual).map(i => `<button type="button" data-ir="${esc(i.alvo)}">${esc(i.txt)}</button>`).join('')}</div>
+      ${mudou ? `<div class="aviso-mud">Você mudou os filtros.</div><div class="botoes"><button type="button" class="botao" data-pa="voltar">Desfazer</button><button type="button" class="botao prim" data-pa="atualizar">Salvar neste</button></div>`
+              : '<div class="nota">Toque num item para ir até o filtro; mude e salve aqui.</div>'}
+      <div class="pe"><button type="button" data-pa="fechar">Recolher</button><button type="button" class="perigo" data-pa="apagar">Excluir</button></div></div>`;
+  }
+  box.innerHTML = h;
+}
+function repintarFiltros(){
+  document.body.dataset.neg = st.neg;
+  REPINTA.forEach(f => f()); desenharFontes(); pintarMostrar();
+  if (st.neg !== 'aluguel') carregarVenda();
+}
+function aplicarPreset(id){
+  const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
+  CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
+  st.faixas = Object.assign({}, st.faixas, d.faixas);
+  if (d.fontes) st.fontes = d.fontes.slice();
+  let mudouArea = false;
+  if (d.perim && d.areas) for (const f of feicoes()) {
+    const on = d.areas.includes(f.properties.id);
+    if ((f.properties.ativo !== false) !== on) { f.properties.ativo = on; mudouArea = true; }
+  }
+  if (mudouArea) { MEM.perimetro_t = Date.now(); LS.set('memoria', MEM); desenharPerimetro(); Nuvem.perimetro(); }
+  repintarFiltros(); redesenhar();
+  if (mudouArea && st.vista === 'mapa') {
+    const g = poligonos(MEM.perimetro);
+    if (g.length) mapa.fitBounds(L.geoJSON({type:'MultiPolygon', coordinates:g}).getBounds(), {padding:[30,30]});
+  }
+}
+function irAoFiltro(alvo){
+  const el = document.querySelector(alvo), g = el && el.closest('.grupo'); if (!g) return;
+  g.scrollIntoView({behavior:'smooth', block:'center'});
+  g.classList.remove('pisca'); void g.offsetWidth; g.classList.add('pisca');
+}
+$('#presets').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.ir) { irAoFiltro(b.dataset.ir); return; }
+  const a = b.dataset.pa, id = b.dataset.preset;
+  if (!a && !id) return;   // botão "Salvar" do formulário
+  if (editando) { toast('Salve ou cancele a edição do desenho primeiro'); return; }
+  if (document.activeElement && document.activeElement.matches('#presets input')) document.activeElement.blur();
+  if (id) { presetNovo = false; if (presetAberto === id) presetAberto = null; else { presetAberto = id; aplicarPreset(id); } }
+  else if (a === 'novo') { presetNovo = true; presetAberto = null; pintarPresets(); const i = $('#presets input'); i.focus(); i.select(); return; }
+  else if (a === 'cancelar') presetNovo = false;
+  else if (a === 'fechar') presetAberto = null;
+  else if (a === 'voltar') aplicarPreset(presetAberto);
+  else if (a === 'atualizar') { gravarPreset(presetAberto, {d: JSON.stringify(selecaoAtual())}); toast('Filtro salvo atualizado'); }
+  else if (a === 'apagar') {
+    const k = presetAberto; presetAberto = null; gravarPreset(k, {x:true});
+    toast(`"${MEM.presets[k].nome}" excluído`, 'Desfazer', () => { gravarPreset(k, {x:false}); pintarPresets(); });
+  }
+  pintarPresets();
+});
+$('#presets').addEventListener('submit', e => {
+  e.preventDefault();
+  const i = e.target.querySelector('input'), nome = i.value.trim() || nomeSugerido(), id = 'p' + Date.now().toString(36);
+  gravarPreset(id, {nome, d: JSON.stringify(selecaoAtual())});
+  presetNovo = false; i.blur(); pintarPresets(); toast('Filtro salvo');
+});
+$('#presets').addEventListener('keydown', e => {
+  if (!e.target.matches('.preset-card input') || e.key !== 'Enter') return;
+  e.preventDefault(); e.target.blur();
+});
+$('#presets').addEventListener('change', e => {
+  if (!e.target.matches('.preset-card input') || !presetAberto) return;
+  const nome = e.target.value.trim();
+  if (nome) gravarPreset(presetAberto, {nome});
+  setTimeout(pintarPresets, 150);
+});
 
 /* ================= carga ================= */
 /* Edifício dos Bancários: a rotina diária acha anúncios do prédio em qualquer site; aqui só aparecem
