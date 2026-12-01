@@ -160,6 +160,21 @@ body:not([data-det="1"]) .det-aluguel,body[data-neg=aluguel]:not([data-det="1"])
 .vista-lista{position:absolute;inset:0;overflow:auto;display:none;background:var(--bg)}
 .palco.lista #mapa{visibility:hidden}
 .palco.lista .vista-lista{display:block}
+/* aba Sites: onde procurar à mão o que a coleta não alcança */
+.vista-sites{position:absolute;inset:0;overflow:auto;display:none;background:var(--bg);padding:16px 24px 40px}
+.palco.sites #mapa{visibility:hidden}
+.palco.sites .vista-sites{display:block}
+.vista-sites .miolo{max-width:980px;margin:0 auto}
+.vista-sites h2{font-size:17px;margin:22px 0 4px}
+.vista-sites h2:first-child{margin-top:0}
+.vista-sites p{font-size:13px;color:var(--ink3);margin:0 0 12px}
+.sites-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
+.site-item{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.site-item b{font-size:14px}
+.site-item small{font-size:12.5px;color:var(--ink2);flex:1}
+.site-links{display:flex;flex-wrap:wrap;gap:6px}
+.site-links a{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12.5px;font-weight:500;color:var(--ink);text-decoration:none}
+.site-links a:hover{background:var(--bg2)}
 .cab-lista{display:flex;align-items:center;justify-content:space-between;padding:16px 24px 4px;gap:12px;flex-wrap:wrap}
 .cab-lista select{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px;padding:12px 24px 40px}
@@ -387,14 +402,17 @@ dialog p{font-size:13px;color:var(--ink2)}
   .cab-lista{padding:12px 16px 0}
   .colunas{display:none}
   .pilula b{display:none}
-  .abas button{padding:6px 12px}
+  .abas button{padding:6px 8px;font-size:13px}
+  .btn-tema,.pilula,.btn-filtros{flex:none}
+  .vista-sites{padding:12px 16px 32px}
+  .sites-grade{grid-template-columns:1fr}
 }
 </style>
 </head>
 <body>
 <div class="top">
   <div class="marca">Amsa <span>imóveis</span></div>
-  <div class="abas" id="abas"><button data-v="mapa" class="on">Mapa</button><button data-v="lista">Lista</button></div>
+  <div class="abas" id="abas"><button data-v="mapa" class="on">Mapa</button><button data-v="lista">Lista</button><button data-v="sites" title="Sites para procurar à mão">Sites</button></div>
   <div class="esp"></div>
   <div class="status" id="status">carregando…</div>
   <button class="btn-tema" id="btTema" title="Tema"></button>
@@ -510,6 +528,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       </div>
       <div class="grade" id="grade"></div>
     </div>
+    <div class="vista-sites" id="vistaSites"></div>
   </main>
 </div>
 
@@ -1527,7 +1546,7 @@ function redesenhar(){
   visiveis = filtrar();
   mapa.closePopup();
   desenharMapa();
-  if (st.vista !== 'mapa') { const y = $('#vistaLista').scrollTop; desenharLista(); while (mostrados < listaAtual.length && $('#vistaLista').scrollHeight - 800 < y) maisLista(); $('#vistaLista').scrollTop = y; }
+  if (st.vista === 'lista') { const y = $('#vistaLista').scrollTop; desenharLista(); while (mostrados < listaAtual.length && $('#vistaLista').scrollHeight - 800 < y) maisLista(); $('#vistaLista').scrollTop = y; }
   pintarStatus(); pintarMostrar(); desenharRuas(); pintarPresets();
   guardarFiltros();
 }
@@ -1535,9 +1554,55 @@ function pintarStatus(){ $('#status').textContent = `${visiveis.length.toLocaleS
 function trocarVista(v){
   st.vista = v;
   document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  $('#palco').classList.toggle('lista', v !== 'mapa');
-  if (v !== 'mapa') desenharLista(); else setTimeout(() => { mapa.invalidateSize(); desenharMapa(); }, 0);
+  $('#palco').classList.toggle('lista', v === 'lista');
+  $('#palco').classList.toggle('sites', v === 'sites');
+  if (v === 'lista') desenharLista(); else if (v === 'mapa') setTimeout(() => { mapa.invalidateSize(); desenharMapa(); }, 0); else desenharSites();
   guardarFiltros();
+}
+/* ---------- aba Sites: busca manual no que a coleta não alcança (lista conferida em 01/12/2026) ---------- */
+const OLX_URL = (neg, onde) => `https://www.olx.com.br/imoveis/${neg}/apartamentos/estado-rj/${onde}`;
+const IW_URL = (neg, onde) => `https://www.imovelweb.com.br/apartamentos-${neg}-${onde}.html`;
+const SITES_MANUAIS = [
+  {titulo:'Rio de Janeiro — fora da coleta', nota:'Nada destes sites é lido pela coleta. Parte dos anúncios pode aparecer no mapa por meio dos grandes portais.', itens:[
+    {nome:'CEMA Imobiliária', nota:'Forte em aluguel na Zona Sul. O site não permite leitura automática.', links:[['Abrir site','https://www.cemaimobiliaria.com.br/']]},
+    {nome:'MaisVeloz Imóveis', nota:'Muitos anúncios em Laranjeiras. A leitura do catálogo deu erro.', links:[['Comprar e alugar','https://maisvelozimoveis.com.br/']]},
+    {nome:'APSA', nota:'Administradora forte em aluguel na Tijuca e na Zona Sul. Ainda sem leitor.', links:[['Alugar','https://apsa.com.br/aluguel/']]},
+    {nome:'Privilégio Imóveis', nota:'Tijuca e Zona Sul. Os dados só aparecem para quem navega no site.', links:[['Abrir site','https://privilegioimoveis.com.br/']]},
+    {nome:'Lopes Enjoy', nota:'Zona Sul e Tijuca. O site não permite leitura automática.', links:[['Imóveis','https://enjoyimoveis.com.br/imoveis']]},
+    {nome:'Miguez Imobiliária', nota:'Tijuca. O site não permite leitura automática.', links:[['Abrir site','https://www.miguezimobiliaria.com.br/']]},
+    {nome:'Coutinho Imóveis', nota:'O site não permite leitura automática.', links:[['Abrir site','https://www.coutinhoimoveis.com.br/']]},
+    {nome:'Real Up', nota:'Zona Sul. O site não permite leitura automática.', links:[['Abrir site','https://realup.com.br/']]},
+    {nome:'Quartier Imóveis', nota:'Zona Sul. Ainda sem leitor.', links:[['Abrir site','https://www.quartierimoveis.com.br/']]},
+    {nome:'Henrique Imóveis', nota:'Laranjeiras. Ainda sem leitor.', links:[['Abrir site','https://www.henriqueimoveis.com.br/']]},
+  ]},
+  {titulo:'Niterói — fora da coleta', nota:'Imobiliárias menores que já tiveram anúncio que a coleta não pegou.', itens:[
+    {nome:'Lessa Imóveis', nota:'Já anunciou no Edifício dos Bancários.', links:[['Abrir site','https://www.lessaimoveis.com.br/']]},
+    {nome:'Paiva Soluções', nota:'Já anunciou no Edifício dos Bancários.', links:[['Abrir site','https://paivasolucoesimobiliarias.com.br/']]},
+    {nome:'Attria', nota:'Página do Edifício dos Bancários.', links:[['Edifício dos Bancários','https://www.attria.com.br/condominio/ed-bancarios-inga-niteroi-rj']]},
+  ]},
+  {titulo:'Cobertura só parcial', nota:'A coleta lê uma parte. Vale conferir direto no site.', itens:[
+    {nome:'RJC Imobiliária', nota:'A venda entra só em parte: a busca do site é fechada a leitura automática.', links:[
+      ['Tijuca · 2–3 quartos · 65 m²+ · até R$ 400 mil','https://www.rjcimobiliaria.com.br/imoveis/venda/apartamento/rj/rio-de-janeiro/tijuca#/?tipoNegocio=VA,VL&tipoImovel=1-ND,1-,1-10,1-4,1-46,1-3,1-47&bairros=25622&n=1&ordem=valor-ASC&uf=rj&mb=s&slug=0&page=1&quartos=2,3&areautil=65,0&valor=0,400000'],
+      ['Comprar','https://www.rjcimobiliaria.com.br/imoveis/venda'], ['Alugar','https://www.rjcimobiliaria.com.br/imoveis/aluguel']]},
+    {nome:'Família Bacellar', nota:'A venda entra aos poucos.', links:[['Comprar','https://www.familiabacellar.com.br/imoveis/venda']]},
+    {nome:'Julio Bogoricin', nota:'A venda entra aos poucos.', links:[['Comprar','https://www.juliobogoricin.com/imoveis/venda']]},
+    {nome:'Okre Imóveis', nota:'A venda entra aos poucos.', links:[['Comprar','https://www.okreimoveis.com.br/imoveis/venda']]},
+    {nome:'Simões & Fernandes', nota:'A venda entra aos poucos.', links:[['Comprar','https://www.simoesefernandesimoveis.com.br/imoveis/venda']]},
+    {nome:'OLX', nota:'Bloqueia a leitura com frequência e muitos anúncios chegam sem a rua.', links:[
+      ['Alugar · Tijuca', OLX_URL('aluguel','rio-de-janeiro/tijuca')], ['Comprar · Tijuca', OLX_URL('venda','rio-de-janeiro/tijuca')],
+      ['Alugar · Botafogo', OLX_URL('aluguel','rio-de-janeiro/botafogo')], ['Comprar · Botafogo', OLX_URL('venda','rio-de-janeiro/botafogo')],
+      ['Alugar · Niterói', OLX_URL('aluguel','niteroi')], ['Comprar · Niterói', OLX_URL('venda','niteroi')]]},
+    {nome:'Imovelweb', nota:'Quase sempre bloqueia a coleta, que só olha o aluguel.', links:[
+      ['Alugar · Tijuca', IW_URL('aluguel','tijuca-rio-de-janeiro')], ['Comprar · Tijuca', IW_URL('venda','tijuca-rio-de-janeiro')],
+      ['Alugar · Icaraí', IW_URL('aluguel','icarai-niteroi')], ['Comprar · Icaraí', IW_URL('venda','icarai-niteroi')]]},
+  ]},
+];
+function desenharSites(){
+  const el = $('#vistaSites');
+  if (el.firstChild) return;
+  el.innerHTML = '<div class="miolo">' + SITES_MANUAIS.map(g => `<h2>${esc(g.titulo)}</h2><p>${esc(g.nota)}</p><div class="sites-grade">` +
+    g.itens.map(s => `<div class="site-item"><b>${esc(s.nome)}</b><small>${esc(s.nota)}</small><div class="site-links">` +
+      s.links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗</a>`).join('') + '</div></div>').join('') + '</div>').join('') + '</div>';
 }
 // fontes que não rodam toda hora: Imobiliárias a cada 6 h, Imovelweb uma vez por dia
 const CICLO_H = {'Imobiliárias': 6, 'Imovelweb': 24, 'Loft': 3};
