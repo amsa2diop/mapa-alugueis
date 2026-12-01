@@ -365,6 +365,7 @@ body.com-amp{overflow:hidden}
 .perim-flut .botao.prim{background:var(--acc)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--acc);color:var(--acc-ink);padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:.2s;z-index:3000;pointer-events:none}
 .toast.on{opacity:1;transform:translateX(-50%)}
+.toast.acima{bottom:84px}
 .toast.com-acao.on{pointer-events:auto;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 24px)}
 .toast button{color:inherit;font-weight:700;text-decoration:underline}
 
@@ -472,7 +473,7 @@ dialog p{font-size:13px;color:var(--ink2)}
           <button class="botao" id="btCancelar">Cancelar</button>
           <button class="botao prim" id="btSalvar">Salvar</button>
         </div>
-        <div class="nota">Ligue/desligue cada área para filtrar na hora. Toque no nome para renomear; em ⋯ há duplicar e editar só aquele desenho. Em "Editar": arraste um ponto branco para movê-lo; clique (ou arraste) no ponto verde do meio de um lado para criar um ponto; botão direito num ponto apaga o ponto. Áreas novas ou ampliadas recebem anúncios na próxima atualização (até 1 hora).</div>
+        <div class="nota">Ligue/desligue cada área para filtrar na hora. Toque no nome para renomear; em ⋯ há duplicar e editar só aquele desenho. Em "Editar": arraste um ponto branco para movê-lo; clique (ou arraste) no ponto verde do meio de um lado para criar um ponto; clique (ou toque) num ponto branco para tirá-lo. Áreas novas ou ampliadas recebem anúncios na próxima atualização (até 1 hora).</div>
       </div>
     </div>
     <div class="grupo">
@@ -1430,28 +1431,49 @@ mapa.pm.setGlobalOptions({snappable:false, allowSelfIntersection:false,
   templineStyle:{color:'#2f7d55'}, hintlineStyle:{color:'#2f7d55', dashArray:'5 5'},
   pathOptions:{color:'#2f7d55', weight:2, fillOpacity:.05}});
 let editando = false, editandoSo = null;   // editandoSo: só uma área aparece e pode ser mexida
+const GESTO = matchMedia('(pointer:coarse)').matches ? 'toque' : 'clique';
+const AVISO_EDICAO = `arraste um ponto para mover, ${GESTO} nele para tirar`;
+// tocar num ponto tira; tocar no ponto do meio de um lado cria; a área nunca fica com menos de 3
+const OPC_EDICAO = {allowSelfIntersection:false, hideMiddleMarkers:false, addVertexOn:'click', removeVertexOn:'click',
+  removeLayerBelowMinVertexCount:false, preventMarkerRemoval:false, removeVertexValidation:podeTirarPonto};
+function podeTirarPonto({layer, marker}){
+  if (marker.leftM) return true;   // ponto do meio: o Geoman não tira, só cria
+  if (mapa.pm.globalDrawModeEnabled()) return false;   // desenhando área nova
+  const antes = layer.getLatLngs()[0].map(p => L.latLng(p.lat, p.lng));
+  if (antes.length <= 3) { toast('Uma área precisa de pelo menos 3 pontos'); return false; }
+  setTimeout(() => {   // depois de o Geoman tirar (ou desfazer, se as linhas fossem se cruzar)
+    if (layer.getLatLngs()[0].length === antes.length) { toast('Esse ponto não pode sair: as linhas se cruzariam'); return; }
+    toast('Ponto removido', 'Desfazer', () => {
+      if (!editando || !camadaPerim.hasLayer(layer)) return;
+      layer.pm.disable(); layer.setLatLngs([antes]); layer.pm.enable(OPC_EDICAO);
+    });
+  }, 0);
+  return true;
+}
 function modoEdicao(on, so){
   editando = on; editandoSo = on ? so || null : null;
   $('#perimBotoes').style.display = on ? 'none' : 'flex';
   $('#perimSalvar').style.display = on ? 'flex' : 'none';
   $('#avisoPerim').style.display = on ? 'block' : 'none';
   $('#perimFlut').hidden = !on;
-  if (on) { camadaPerim.eachLayer(l => { if (foraDaEdicao(l)) { l.setStyle({opacity:0, fillOpacity:0}); return; } l.pm.enable({allowSelfIntersection:false, hideMiddleMarkers:false, addVertexOn:'click', removeVertexOn:'contextmenu', preventMarkerRemoval:false}); }); mapa.removeLayer(camadaPinos); }
-  else { camadaPerim.eachLayer(l => l.pm && l.pm.disable()); mapa.pm.disableDraw(); mapa.addLayer(camadaPinos); }
+  $('#toast').classList.toggle('acima', on);   // não cobrir os botões flutuantes
+  $('#avisoPerim').textContent = `Editando perímetro — ${AVISO_EDICAO}`;
+  if (on) { camadaPerim.eachLayer(l => { if (foraDaEdicao(l)) { l.setStyle({opacity:0, fillOpacity:0}); return; } l.pm.enable(OPC_EDICAO); }); mapa.removeLayer(camadaPinos); }
+  else { $('#toast').classList.remove('on'); camadaPerim.eachLayer(l => l.pm && l.pm.disable()); mapa.pm.disableDraw(); mapa.addLayer(camadaPinos); }
 }
 const foraDaEdicao = l => !!editandoSo && ((l.feature && l.feature.properties) || {}).id !== editandoSo;
 function editarArea(id){
   const f = areaPorId(id); if (!f) return;
   if (st.vista !== 'mapa') trocarVista('mapa');
   fecharPainelCel(); desenharPerimetro(); modoEdicao(true, id);
-  const n = f.properties.nome; $('#avisoPerim').textContent = `Editando "${n.length > 28 ? n.slice(0, 27) + '…' : n}" — arraste os pontos`;
+  const n = f.properties.nome; $('#avisoPerim').textContent = `Editando "${n.length > 28 ? n.slice(0, 27) + '…' : n}" — ${AVISO_EDICAO}`;
   setTimeout(() => { mapa.invalidateSize(); mapa.fitBounds(L.geoJSON(f).getBounds(), {padding:[40,40], animate:false}); }, 60);
 }
-mapa.on('pm:create', e => { camadaPerim.addLayer(e.layer); e.layer.pm.enable({allowSelfIntersection:false, hideMiddleMarkers:false, addVertexOn:'click', removeVertexOn:'contextmenu'}); });
+mapa.on('pm:create', e => { camadaPerim.addLayer(e.layer); e.layer.pm.enable(OPC_EDICAO); $('#avisoPerim').textContent = `Editando perímetro — ${AVISO_EDICAO}`; });
 $('#perimFlut').addEventListener('click', e => { const b = e.target.closest('[data-perim]'); if (b) $('#' + b.dataset.perim).click(); });
 $('#btEditar').onclick = () => { if (st.vista !== 'mapa') trocarVista('mapa'); fecharPainelCel(); modoEdicao(true); };
 $('#btNova').onclick = () => { if (st.vista !== 'mapa') trocarVista('mapa'); fecharPainelCel(); modoEdicao(true); mapa.pm.enableDraw('Polygon'); $('#avisoPerim').textContent = 'Clique para marcar os pontos; clique no primeiro para fechar'; };
-$('#btCancelar').onclick = () => { modoEdicao(false); desenharPerimetro(); $('#avisoPerim').textContent = 'Editando perímetro — arraste os pontos'; };
+$('#btCancelar').onclick = () => { modoEdicao(false); desenharPerimetro(); };
 $('#btSalvar').onclick = () => {
   const feats = [];
   camadaPerim.eachLayer(l => {
@@ -1466,7 +1488,6 @@ $('#btSalvar').onclick = () => {
   MEM.perimetro_t = Date.now();
   LS.set('memoria', MEM);
   modoEdicao(false);
-  $('#avisoPerim').textContent = 'Editando perímetro — arraste os pontos';
   desenharPerimetro();
   Nuvem.perimetro();
   redesenhar();
