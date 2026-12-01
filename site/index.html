@@ -1564,6 +1564,18 @@ const OLX_URL = (neg, onde) => `https://www.olx.com.br/imoveis/${neg}/apartament
 const IW_URL = (neg, onde) => `https://www.imovelweb.com.br/apartamentos-${neg}-${onde}.html`;
 const SITES_MANUAIS = [
   {titulo:'Rio de Janeiro — fora da coleta', nota:'Nada destes sites é lido pela coleta. Parte dos anúncios pode aparecer no mapa por meio dos grandes portais.', itens:[
+    {nome:'RJC Imobiliária', nota:'Tijuca, Vila Isabel e Grajaú. O site recusa o servidor da coleta.', links:[
+      ['Tijuca · 2–3 quartos · 65 m²+ · até R$ 400 mil','https://www.rjcimobiliaria.com.br/imoveis/venda/apartamento/rj/rio-de-janeiro/tijuca#/?tipoNegocio=VA,VL&tipoImovel=1-ND,1-,1-10,1-4,1-46,1-3,1-47&bairros=25622&n=1&ordem=valor-ASC&uf=rj&mb=s&slug=0&page=1&quartos=2,3&areautil=65,0&valor=0,400000'],
+      ['Comprar','https://www.rjcimobiliaria.com.br/imoveis/venda'], ['Alugar','https://www.rjcimobiliaria.com.br/imoveis/aluguel']]},
+    {nome:'Família Bacellar', nota:'Tijuca e Zona Sul. O site recusa o servidor da coleta.', links:[['Comprar','https://www.familiabacellar.com.br/imoveis/venda'], ['Alugar','https://www.familiabacellar.com.br/imoveis/aluguel']]},
+    {nome:'Julio Bogoricin', nota:'Tijuca e Zona Sul. O site recusa o servidor da coleta.', links:[['Comprar','https://www.juliobogoricin.com/imoveis/venda'], ['Alugar','https://www.juliobogoricin.com/imoveis/aluguel']]},
+    {nome:'Okre Imóveis', nota:'Zona Sul. O site recusa o servidor da coleta.', links:[['Comprar','https://www.okreimoveis.com.br/imoveis/venda'], ['Alugar','https://www.okreimoveis.com.br/imoveis/aluguel']]},
+    {nome:'Simões & Fernandes', nota:'Tijuca e Vila Isabel. O site recusa o servidor da coleta.', links:[['Comprar','https://www.simoesefernandesimoveis.com.br/imoveis/venda'], ['Alugar','https://www.simoesefernandesimoveis.com.br/imoveis/aluguel']]},
+    {nome:'Solange Azevedo', nota:'Tijuca e Vila Isabel. O site recusa o servidor da coleta.', links:[['Comprar','https://www.solangeazevedoimoveis.com.br/imoveis/venda'], ['Alugar','https://www.solangeazevedoimoveis.com.br/imoveis/aluguel']]},
+    {nome:'Walker Imobiliária', nota:'Tijuca. O site recusa o servidor da coleta.', links:[['Comprar','https://www.walkerimobiliaria.com.br/imoveis/venda'], ['Alugar','https://www.walkerimobiliaria.com.br/imoveis/aluguel']]},
+    {nome:'Adilza Imóveis', nota:'Tijuca, Estácio e Praça da Bandeira. O site recusa o servidor da coleta.', links:[['Comprar','https://www.adilzaimoveis.com.br/imoveis/venda']]},
+    {nome:'Melhores Imóveis no Rio', nota:'Grajaú e Grande Tijuca. O site recusa o servidor da coleta.', links:[['Comprar','https://www.melhoresimoveisnorio.com.br/imoveis/venda']]},
+    {nome:'Diluane', nota:'Zona Sul. O site recusa o servidor da coleta.', links:[['Comprar','https://www.diluanenegociosimobiliarios.com/imoveis/venda'], ['Alugar','https://www.diluanenegociosimobiliarios.com/imoveis/aluguel']]},
     {nome:'CEMA Imobiliária', nota:'Forte em aluguel na Zona Sul. O site não permite leitura automática.', links:[['Abrir site','https://www.cemaimobiliaria.com.br/']]},
     {nome:'MaisVeloz Imóveis', nota:'Muitos anúncios em Laranjeiras. A leitura do catálogo deu erro.', links:[['Comprar e alugar','https://maisvelozimoveis.com.br/']]},
     {nome:'APSA', nota:'Administradora forte em aluguel na Tijuca e na Zona Sul. Ainda sem leitor.', links:[['Alugar','https://apsa.com.br/aluguel/']]},
@@ -1581,13 +1593,6 @@ const SITES_MANUAIS = [
     {nome:'Attria', nota:'Página do Edifício dos Bancários.', links:[['Edifício dos Bancários','https://www.attria.com.br/condominio/ed-bancarios-inga-niteroi-rj']]},
   ]},
   {titulo:'Cobertura só parcial', nota:'A coleta lê uma parte. Vale conferir direto no site.', itens:[
-    {nome:'RJC Imobiliária', nota:'A venda entra só em parte: a busca do site é fechada a leitura automática.', links:[
-      ['Tijuca · 2–3 quartos · 65 m²+ · até R$ 400 mil','https://www.rjcimobiliaria.com.br/imoveis/venda/apartamento/rj/rio-de-janeiro/tijuca#/?tipoNegocio=VA,VL&tipoImovel=1-ND,1-,1-10,1-4,1-46,1-3,1-47&bairros=25622&n=1&ordem=valor-ASC&uf=rj&mb=s&slug=0&page=1&quartos=2,3&areautil=65,0&valor=0,400000'],
-      ['Comprar','https://www.rjcimobiliaria.com.br/imoveis/venda'], ['Alugar','https://www.rjcimobiliaria.com.br/imoveis/aluguel']]},
-    {nome:'Família Bacellar', nota:'A venda entra aos poucos.', links:[['Comprar','https://www.familiabacellar.com.br/imoveis/venda']]},
-    {nome:'Julio Bogoricin', nota:'A venda entra aos poucos.', links:[['Comprar','https://www.juliobogoricin.com/imoveis/venda']]},
-    {nome:'Okre Imóveis', nota:'A venda entra aos poucos.', links:[['Comprar','https://www.okreimoveis.com.br/imoveis/venda']]},
-    {nome:'Simões & Fernandes', nota:'A venda entra aos poucos.', links:[['Comprar','https://www.simoesefernandesimoveis.com.br/imoveis/venda']]},
     {nome:'OLX', nota:'Bloqueia a leitura com frequência e muitos anúncios chegam sem a rua.', links:[
       ['Alugar · Tijuca', OLX_URL('aluguel','rio-de-janeiro/tijuca')], ['Comprar · Tijuca', OLX_URL('venda','rio-de-janeiro/tijuca')],
       ['Alugar · Botafogo', OLX_URL('aluguel','rio-de-janeiro/botafogo')], ['Comprar · Botafogo', OLX_URL('venda','rio-de-janeiro/botafogo')],

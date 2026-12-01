@@ -979,30 +979,18 @@ def coletar_selfspin():
     return itens
 
 # ---------------- Imobiliárias do Rio com site próprio (Grande Tijuca e de Laranjeiras a Botafogo) ----------------
-# Só se lê o que o robots.txt de cada site libera: mapa do site, página de bairro e página do imóvel.
-# A busca interna dos sites da plataforma Midas (/_int/) é fechada a robôs e não é usada; por isso, neles,
-# a venda é descoberta aos poucos (amostra do mapa do site + "imóveis parecidos" de cada página).
-# Ficaram de fora: CEMA, Miguez, Enjoy e Coutinho (o robots.txt deles barra o robô do Claude), Real Up
-# (barra qualquer robô), Privilégio (os dados só vêm por um endereço fechado a robôs) e MaisVeloz
-# (o catálogo respondeu com erro 503 em 01/12/2026).
-MIDAS_SITES = {
-    "RJC Imobiliária": "https://www.rjcimobiliaria.com.br",
-    "Família Bacellar": "https://www.familiabacellar.com.br",
-    "Julio Bogoricin": "https://www.juliobogoricin.com",
-    "Simões & Fernandes": "https://www.simoesefernandesimoveis.com.br",
-    "Solange Azevedo": "https://www.solangeazevedoimoveis.com.br",
-    "Walker Imobiliária": "https://www.walkerimobiliaria.com.br",
-    "Adilza Imóveis": "https://www.adilzaimoveis.com.br",
-    "Melhores Imóveis no Rio": "https://www.melhoresimoveisnorio.com.br",
-    "Okre Imóveis": "https://www.okreimoveis.com.br",
-    "Diluane": "https://www.diluanenegociosimobiliarios.com",
-}
+# Só se lê o que o robots.txt de cada site libera: mapa do site e página do imóvel.
+# Ficaram de fora (estão na aba "Sites" da página, para busca à mão):
+#  - RJC, Família Bacellar, Julio Bogoricin, Okre e os outros sites da plataforma Midas: recusam o servidor
+#    da coleta com erro 403 (testado em 01/12/2026); o bloqueio não é contornado;
+#  - CEMA, Miguez, Enjoy e Coutinho (o robots.txt barra o robô do Claude), Real Up (barra qualquer robô),
+#    Privilégio (os dados só vêm por um endereço fechado a robôs) e MaisVeloz (catálogo com erro 503).
 INFORCE_SITES = {   # o endereço de cada imóvel no mapa do site já traz preço, bairro, quartos e área
     "Nova Época": "https://www.novaepoca.com.br",
     "Aliança Viva": "https://www.aliancaviva.com.br",
 }
 LOPES_NT = "https://www.lopesnovatijuca.com.br"
-SITES_RIO = {**MIDAS_SITES, **INFORCE_SITES, "Lopes Nova Tijuca": LOPES_NT}
+SITES_RIO = {**INFORCE_SITES, "Lopes Nova Tijuca": LOPES_NT}
 NOMES_BAIRRO = {"tijuca": "Tijuca", "maracana": "Maracanã", "vila-isabel": "Vila Isabel", "grajau": "Grajaú",
                 "andarai": "Andaraí", "praca-da-bandeira": "Praça da Bandeira", "rio-comprido": "Rio Comprido",
                 "estacio": "Estácio", "alto-da-boa-vista": "Alto da Boa Vista", "laranjeiras": "Laranjeiras",
@@ -1060,79 +1048,6 @@ def _ld(h):
         except ValueError:
             continue
         yield from (g if isinstance(g, list) else g.get("@graph", [g]))
-
-def _reais(L, rotulo):
-    """Valor que vem depois de um rótulo; o "R$" e o número podem estar em uma ou duas linhas."""
-    for i, l in enumerate(L):
-        if l.rstrip(": ").lower() == rotulo.lower():
-            m = re.match(r"R\$\s*([\d.]+(?:,\d\d)?)", " ".join(L[i + 1:i + 3]))
-            if m:
-                return _brl(m.group(1))
-    return 0.0
-
-def _medida(L, antes, depois):
-    """Nos dois modelos de página Midas: "2 Quartos" em uma linha, ou o rótulo seguido do número."""
-    for l in L:
-        m = re.match(antes, l, re.I)
-        if m:
-            return m.group(1)
-    for i, l in enumerate(L[:-1]):
-        if re.fullmatch(depois, l.rstrip(": "), re.I):
-            m = re.match(r"([\d.,]+)", L[i + 1])
-            if m:
-                return m.group(1)
-    return ""
-
-def midas_item(h, imob, url):
-    """Página de imóvel da plataforma Midas (RJC, Bacellar, Bogoricin...). Imóvel anunciado para
-    venda e aluguel sai como aluguel, com o preço de venda guardado em "venda_preco"."""
-    obj = {o.get("@type"): o for o in _ld(h)}
-    prod, trilha = obj.get("Product") or {}, (obj.get("BreadcrumbList") or {}).get("itemListElement") or []
-    ofertas = prod.get("offers") or []
-    ofertas = ofertas if isinstance(ofertas, list) else [ofertas]
-    precos = {("aluguel" if "LeaseOut" in str(o.get("businessFunction")) else "venda"): num(o.get("price"))
-              for o in ofertas if "OutOfStock" not in str(o.get("availability"))}
-    precos = {k: v for k, v in precos.items() if v > 1}
-    nomes = [str(x.get("name") or "") for x in trilha]
-    tipo = tipo_imovel(prod.get("category") or "")
-    if not precos or not tipo or len(nomes) < 5 or any("temporada" in sem_acento(n) for n in nomes):
-        return None
-    bairro = nomes[4]
-    L = _linhas(h)
-    if any(re.match(r".+ para (Aluguel )?(por )?Temporada", l, re.I) for l in L):
-        return None
-    rua = next((m.group(1) for l in L if (m := re.match(rf"(.+?), {re.escape(bairro)}, Rio de Janeiro - RJ$", l))
-                and len(m.group(1)) < 80 and " para " not in m.group(1)), "")
-    og = re.search(r'og:image" content="([^"]+?/imoveis/fotos/\d+/img/)', h)
-    fotos = []
-    if og:
-        fotos = list(dict.fromkeys(f for f in re.findall(re.escape(og.group(1)) + r"[^\"'<>\s)?]+?\.(?:jpe?g|png|webp)", h)
-                                   if not re.search(r"_t\.\w+$", f)))
-    # o nome de cada foto traz a hora do envio: a mais antiga indica desde quando o anúncio existe
-    tempos = [int(x) for f in fotos for x in re.findall(r"_G(1[4-9]\d{8})", f)]
-    desc = []
-    d0 = next((k for k, l in enumerate(L) if re.fullmatch(r"Descrição( do Imóvel)?", l)), None)
-    if d0 is not None:
-        for l in L[d0 + 1:]:
-            if re.match(r"(Mais informações|Características|Localização|Entre em Contato)", l):
-                break
-            desc.append(l)
-    area = _medida(L, r"([\d.,]+)\s*m²\s*de Área (?:Útil|Construída|Total)", r"Área (Útil|Construída|Total)")
-    titulo = re.search(r"<h1[^>]*>(.*?)</h1>", h, re.S)
-    venda = "aluguel" not in precos
-    it = _item_rio(imob, str(prod.get("sku") or url.rstrip("/").rsplit("/", 1)[-1]), url, venda,
-                   precos["venda" if venda else "aluguel"], tipo=tipo, bairro=bairro, endereco=rua,
-                   condominio=_reais(L, "Condomínio"), iptu=round(_reais(L, "IPTU")),
-                   area=num(area.replace(".", "").replace(",", ".")),
-                   quartos=int(num(_medida(L, r"(\d+)\s+(?:Quarto|Dormitório)", r"(Dormitório|Quarto)(\(s\)|s)?"))),
-                   banheiros=int(num(_medida(L, r"(\d+)\s+Banheiros?(?! social| de)", r"Banheiro(\(s\)|s)? ao total"))),
-                   vagas=int(num(_medida(L, r"(\d+)\s+Vaga", r"Vaga(\(s\)|s)?"))),
-                   fotos=fotos[:MAX_FOTOS], descricao="\n".join(desc) or (prod.get("description") or "").strip(),
-                   titulo=re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", titulo.group(1))).strip()[:140] if titulo else "",
-                   criado=iso(datetime.fromtimestamp(min(tempos), timezone.utc)) if tempos else None)
-    if not venda and precos.get("venda"):
-        it["venda_preco"] = precos["venda"]
-    return it
 
 def inforce_dados(url):
     """O endereço da página já diz negócio, tipo, quartos, bairro, área e preço."""
@@ -1197,28 +1112,6 @@ def lopes_item(h, url):
         it["lat"], it["lng"], it["aprox"] = num(geo["latitude"]), num(geo["longitude"]), False
     return it
 
-def midas_descobrir(site):
-    """Endereços de imóveis residenciais da Grande Tijuca que o site mostra a robôs."""
-    urls = {}
-    filtro = re.compile(rf"/sitemap/imoveis/(venda|aluguel|locacao)/{_RESIDENCIAL}/rj/rio-de-janeiro/({'|'.join(AREA_RIO)})\.xml$")
-    for sm in [s for s in _locs(site + "/sitemap.xml") if filtro.search(s)]:
-        try:
-            for u in _locs(sm):
-                if "/imovel/" in u:
-                    urls[u] = 0 if "/venda/" not in sm else 1   # 0 = aluguel (lido primeiro)
-        except Exception:
-            pass
-        time.sleep(0.2)
-    for b in AREA_RIO:
-        try:
-            for u in re.findall(r"/imovel/[a-z0-9\-]+/[A-Z0-9\-]+", _get_html(f"{site}/bairro/rj-rio-de-janeiro-{b}")):
-                if re.match(rf"/imovel/(locacao-)?{_RESIDENCIAL}", u):
-                    urls.setdefault(site + u, 1 if "venda" in u else 0)
-        except Exception:
-            pass   # nem todo site tem página para todos os bairros
-        time.sleep(0.2)
-    return urls
-
 def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo):
     """Lê as páginas novas e as vencidas de um site. Devolve (nome, o que mudou, lidas, erro)."""
     agora_t = agora()
@@ -1243,14 +1136,6 @@ def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo):
             it = parser(h, u)
             novo[u] = {"site": nome, "t": iso(agora_t), "it": it, "p": urls.get(u, 1)}
             falhas = 0
-            # Midas: cada página sugere outros imóveis; é assim que a venda vai sendo descoberta
-            if nome in MIDAS_SITES:
-                site = u.split("/imovel/")[0]
-                for v in re.findall(r"/imovel/[a-z0-9\-]+/[A-Z0-9\-]+", h):
-                    w = site + v
-                    if (w not in guardado and w not in todas and re.match(rf"/imovel/{_RESIDENCIAL}", v)
-                            and any(f"-{b}-" in v for b in AREA_RIO)):
-                        todas.add(w); fila.append(w)
         except urllib.error.HTTPError as e:
             if e.code in (404, 410):
                 novo[u] = {"site": nome, "t": iso(agora_t), "it": None, "p": urls.get(u, 1)}
@@ -1275,15 +1160,6 @@ def atualizar_imob_rio(tudo=False):
     from concurrent.futures import ThreadPoolExecutor
     guardado = carregar(IMOBRIO, {})
     falhas, planos = [], []
-    def descobrir(par):
-        try:
-            return par[0], midas_descobrir(par[1])
-        except Exception as e:
-            log(f"Imobiliárias Rio: {par[0]} sem mapa do site: {repr(e)[:80]}"); falhas.append(par[0])
-            return par[0], {}
-    with ThreadPoolExecutor(len(MIDAS_SITES)) as p:
-        for nome, urls in p.map(descobrir, MIDAS_SITES.items()):
-            planos.append((nome, urls, lambda h, u, n=nome: midas_item(h, n, u), False))
     for nome, site in INFORCE_SITES.items():
         try:
             urls = {}
@@ -1332,9 +1208,6 @@ def itens_imob_rio(venda):
         if not it:
             continue
         it = dict(it)
-        if venda and it.get("venda_preco"):   # anunciado para venda e aluguel
-            it.update({"neg": "venda", "preco": it["venda_preco"], "aluguel": 0, "total": 0})
-        it.pop("venda_preco", None)
         if (it.get("neg") == "venda") != venda:
             continue
         # sem data de publicação, o que veio na primeira carga do site não conta como "novo"
