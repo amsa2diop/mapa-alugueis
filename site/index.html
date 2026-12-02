@@ -563,7 +563,7 @@ dialog p{font-size:13px;color:var(--ink2)}
 "use strict";
 const $ = s => document.querySelector(s);
 const COR = {QuintoAndar:'var(--qa)', VivaReal:'var(--vr)', OLX:'var(--olx)', 'Chaves na Mão':'var(--cnm)', Imovelweb:'var(--iw)', 'Imobiliárias':'var(--imob)', Loft:'var(--loft)'};
-const FONTES = ['QuintoAndar','VivaReal','OLX','Chaves na Mão','Imovelweb','Imobiliárias','Loft'];
+const FONTES = ['QuintoAndar','VivaReal','OLX','Chaves na Mão','Imobiliárias','Loft'];   // Imovelweb saiu: o site bloqueia a coleta desde 12/11
 const brl = v => 'R$ ' + Math.round(v || 0).toLocaleString('pt-BR');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const horas = iso => (Date.now() - new Date(iso).getTime()) / 36e5;
@@ -607,6 +607,7 @@ if (st.vista === 'sem') { st.vista = 'lista'; st.endereco = 'sem'; }
 if (st.mostrar !== undefined) { st.soFav = st.mostrar === 'fav'; delete st.mostrar; }
 delete st.visto;
 st.ocultos ||= 'esconder';
+st.fontes = (st.fontes || []).filter(f => FONTES.includes(f));   // fontes que saíram da lista não ficam nos filtros guardados
 if (st.soNovos) st.visao = 'nao'; delete st.soNovos; st.visao ||= 'todos'; st.agOff ||= [];
 if (!st.faixas) st.faixas = {total:[0,3000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]};
 if (typeof st.total === 'number') { st.faixas.total[1] = st.total; delete st.total; }
@@ -2047,7 +2048,7 @@ function assinatura(d){
   const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
   return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, !!d.soFav, d.visao || (d.soNovos ? 'nao' : 'todos'), !!d.perim, f.area,
     vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
-    (d.fontes || []).slice().sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
+    (d.fontes || []).filter(f => FONTES.includes(f)).sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
 }
 function resumo(d){
   const r = [], P = (alvo, txt) => r.push({alvo, txt}), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
@@ -2066,7 +2067,8 @@ function resumo(d){
   if (d.soFav) P('.painel .mostrar', 'Só favoritos');
   const vis = d.visao || (d.soNovos ? 'nao' : 'todos');
   if (vis !== 'todos') P('.painel .mostrar', vis === 'nao' ? 'Só não vistos' : 'Só vistos');
-  if (d.fontes.length < FONTES.length) P('#fontes', d.fontes.length === 1 ? d.fontes[0] : `${d.fontes.length} de ${FONTES.length} fontes`);
+  const fs = d.fontes.filter(f => FONTES.includes(f));
+  if (fs.length < FONTES.length) P('#fontes', fs.length === 1 ? fs[0] : `${fs.length} de ${FONTES.length} fontes`);
   const nomes = feicoes().filter(a => (d.areas || []).includes(a.properties.id)).map(a => a.properties.nome);
   P('#areas', !d.perim || !nomes.length ? 'Sem limite de perímetro' : 'Áreas: ' + nomes.join(', '));
   return r;
@@ -2115,7 +2117,7 @@ function aplicarPreset(id){
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
   st.visao = d.visao || (d.soNovos ? 'nao' : 'todos');   // filtros salvos antes desta opção não a trazem
   st.faixas = Object.assign({}, st.faixas, d.faixas);
-  if (d.fontes) st.fontes = d.fontes.slice();
+  if (d.fontes) st.fontes = d.fontes.filter(f => FONTES.includes(f));
   let mudouArea = false;
   if (d.perim && d.areas) for (const f of feicoes()) {
     const on = d.areas.includes(f.properties.id);
