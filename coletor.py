@@ -1213,6 +1213,9 @@ def atualizar_attria(guardado):
                         h = _get_html(f"{ATTRIA}/{neg}/rj/{cid}/{b}" + (f"?page={pg}" if pg > 1 else ""))
                     except urllib.error.HTTPError as e:
                         ok = e.code == 404   # sem página (bairro que o Attria não tem, ou fim da lista)
+                        if e.code in (401, 403, 429):   # o site recusa o servidor: para por aqui, sem insistir
+                            log(f"Imobiliárias Rio: Attria recusou a leitura (HTTP {e.code}); parei")
+                            return total, falhas + [grupo]
                         break
                     except Exception:
                         ok = False; break
