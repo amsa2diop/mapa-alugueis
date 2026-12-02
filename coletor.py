@@ -19,7 +19,7 @@ TOTAL_MAX = 200_000       # praticamente sem teto (só descarta preço absurdo);
 MAX_FOTOS = 80          # todas as fotos; o site leva 4 no arquivo principal e o resto sob demanda
 AREA_MIN = 0              # sem mínimo na coleta; o filtro de área fica na página
 FULL_SWEEP_HORAS = 6      # VivaReal: varredura completa a cada N horas
-OLX_VALIDADE_HORAS = 24 * 3   # OLX: some do mapa se não aparecer na varredura diária (3 dias de folga)
+OLX_VALIDADE_HORAS = 24 * 3   # OLX e Imovelweb: somem do mapa se não aparecerem na varredura diária (3 dias de folga)
 CIDADES_OK = {"rio de janeiro", "niteroi"}
 
 BASE = Path(__file__).resolve().parent
@@ -2200,7 +2200,7 @@ def gerar_site(estado, meta):
     lim_olx = t - timedelta(hours=OLX_VALIDADE_HORAS)
     perim = ler_perimetro()
     def entra(v):
-        if v["fonte"] == "OLX" and datetime.fromisoformat(v["visto"]) < lim_olx:
+        if v["fonte"] in ("OLX", "Imovelweb") and datetime.fromisoformat(v["visto"]) < lim_olx:   # leitura velha demais: não mostra
             return False
         if not passa_filtro(v):  # regras novas valem também para o que já estava guardado
             return False
