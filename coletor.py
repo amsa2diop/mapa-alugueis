@@ -1155,6 +1155,85 @@ def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo):
         g["d"] = guardado.get(u, {}).get("d") or iso(agora_t)   # quando o endereço apareceu pela primeira vez
     return nome, novo, lidas, "parou de responder" if falhas >= 5 else ""
 
+# ---------------- Attria (portal que reúne anúncios de imobiliárias pequenas de Niterói e do Rio) ----------------
+# As páginas de bairro (/venda/rj/niteroi/inga?page=2) mostram os anúncios com rua, quartos, vagas, área e preço.
+# O robots.txt só fecha /filtros, ordenação e busca; páginas de bairro e paginação são abertas.
+ATTRIA = "https://www.attria.com.br"
+NOMES_NITEROI = {"inga": "Ingá", "sao-domingos": "São Domingos", "icarai": "Icaraí", "centro": "Centro", "boa-viagem": "Boa Viagem",
+                 "gragoata": "Gragoatá", "sao-francisco": "São Francisco", "charitas": "Charitas", "santa-rosa": "Santa Rosa",
+                 "pe-pequeno": "Pé Pequeno", "vital-brazil": "Vital Brazil", "fonseca": "Fonseca", "largo-da-batalha": "Largo da Batalha"}
+ATTRIA_PAGINAS_MAX = 60
+
+def attria_cartoes(h, neg, bairro, cidade):
+    itens = []
+    for art in h.split('<article class="listing-item listing-card">')[1:]:
+        art = art.split("</article>")[0]
+        m = re.search(r'href="(https://www\.attria\.com\.br/imovel/[^"]+/([0-9a-f\-]{36}))"', art)
+        t = re.search(r'title="([^"]+)"', art)
+        if not m or not t:
+            continue
+        titulo = t.group(1)
+        tipo = tipo_imovel(re.split(r" com | à | para ", titulo)[0])
+        L = _linhas(art)
+        txt = " | ".join(L)
+        preco = _brl(next((x for x in L if re.match(r"R\$\s*[\d.]+,\d\d", x)), ""))
+        if not tipo or not preco:
+            continue
+        rua = ""
+        for i, l in enumerate(L):
+            if sem_acento(l) == sem_acento(bairro) and i:
+                rua = L[i - 1].rstrip(".").strip()
+                if re.search(r"m²|quartos?\b|à venda|aluguel", rua):   # anúncio sem rua: a linha de antes é o título
+                    rua = ""
+                break
+        q = re.search(r"(\d+) quartos?", titulo)
+        a = re.search(r"([\d.]+(?:,\d+)?)\s*m²", titulo)
+        v = re.search(r"Vagas?:\s*\|?\s*(\d+)", txt)
+        foto = re.search(r'<img[^>]+src="(https://images\.attria\.com\.br/[^"]+)"', art)
+        venda = neg == "venda"
+        it = _item_rio("Attria", m.group(2), m.group(1), venda, preco, tipo=tipo, bairro=bairro, cidade=cidade, endereco=rua[:80],
+                       area=num((a.group(1) if a else "0").replace(".", "").replace(",", ".")), quartos=int(q.group(1)) if q else 0,
+                       vagas=int(v.group(1)) if v else 0, fotos=[foto.group(1)] if foto else [], titulo=titulo[:140])
+        itens.append(it)
+    return itens
+
+def atualizar_attria(guardado):
+    """Lê as páginas de bairro do perímetro (venda e aluguel). Devolve (quantos anúncios, grupos que falharam)."""
+    agora_t, vistos, falhas, total = iso(agora()), set(), [], 0
+    for cid, lista in sorted(BAIRROS_BUSCA.items()):
+        cidade = CIDADE_NOME.get(cid, cid)
+        for b in lista:
+            if cid == "rio-de-janeiro" and b not in AREA_RIO:
+                continue   # no Rio só a Grande Tijuca e de Laranjeiras a Botafogo
+            bairro = (NOMES_BAIRRO if cid == "rio-de-janeiro" else NOMES_NITEROI).get(b) or b.replace("-", " ").title()
+            for neg in ("venda", "aluguel"):
+                grupo, novos, ok, primeira = f"{neg}|{cid}|{b}", {}, True, None
+                for pg in range(1, ATTRIA_PAGINAS_MAX + 1):
+                    try:
+                        h = _get_html(f"{ATTRIA}/{neg}/rj/{cid}/{b}" + (f"?page={pg}" if pg > 1 else ""))
+                    except urllib.error.HTTPError as e:
+                        ok = e.code == 404   # sem página (bairro que o Attria não tem, ou fim da lista)
+                        break
+                    except Exception:
+                        ok = False; break
+                    L = attria_cartoes(h, neg, bairro, cidade)
+                    if not L or (primeira and L[0]["url"] == primeira):
+                        break
+                    primeira = primeira or L[0]["url"]
+                    for it in L:
+                        novos[it["url"]] = it
+                    time.sleep(random.uniform(0.4, 0.8))
+                if not ok:
+                    falhas.append(grupo); continue   # leitura incompleta: não tira nada deste grupo
+                for u in [u for u, g in guardado.items() if g.get("site") == "Attria" and g.get("g") == grupo and u not in novos]:
+                    del guardado[u]
+                for u, it in novos.items():
+                    antigo = guardado.get(u) or {}
+                    guardado[u] = {"site": "Attria", "t": agora_t, "it": it, "p": 1 if neg == "venda" else 0, "g": grupo, "d": antigo.get("d") or agora_t}
+                total += len(novos)
+    log(f"Imobiliárias Rio: Attria: {total} anúncios lidos" + (f"; falharam {len(falhas)} grupos" if falhas else ""))
+    return total, falhas
+
 def atualizar_imob_rio(tudo=False):
     """Atualiza o que se sabe das imobiliárias do Rio. Devolve a lista de sites que falharam."""
     from concurrent.futures import ThreadPoolExecutor
@@ -1192,6 +1271,12 @@ def atualizar_imob_rio(tudo=False):
         do_site = [g for g in guardado.values() if g["site"] == nome]
         log(f"Imobiliárias Rio: {nome}: {lidas} páginas lidas, {sum(1 for g in do_site if g.get('it'))} imóveis, "
             f"{sum(1 for g in do_site if not g.get('t'))} na fila" + (f" ({erro})" if erro else ""))
+    try:
+        _, f_att = atualizar_attria(guardado)
+        if f_att:
+            falhas.append("Attria")
+    except Exception as e:
+        log("Imobiliárias Rio: Attria falhou:", repr(e)[:120]); falhas.append("Attria")
     salvar(IMOBRIO, guardado)
     return falhas
 
@@ -1213,7 +1298,7 @@ def itens_imob_rio(venda):
         # sem data de publicação, o que veio na primeira carga do site não conta como "novo"
         if not it.get("criado") and datetime.fromisoformat(g["d"]) - datetime.fromisoformat(inicio[g["site"]]) < timedelta(hours=48):
             it["inicial"] = True
-        if sem_acento(it.get("bairro")) not in AREA_NOMES:
+        if sem_acento(it.get("cidade")) == "rio de janeiro" and sem_acento(it.get("bairro")) not in AREA_NOMES:
             continue
         centro = geocodificar(it["bairro"], it["cidade"], cache)
         perto = lambda p: p and centro and abs(p[0] - centro[0]) < 0.025 and abs(p[1] - centro[1]) < 0.025
@@ -1248,7 +1333,7 @@ def venda_imob_rio():
 def atualizar_venda_imob_rio(t):
     """Leva a venda dessas imobiliárias para o arquivo de venda assim que é lida (sem esperar a parte da vez)."""
     venda = {k: v for k, v in carregar(VENDA, {}).items() if isinstance(v, dict)}
-    nomes = set(SITES_RIO)
+    nomes = set(SITES_RIO) | {"Attria"}
     antigos = {k: v for k, v in venda.items() if v.get("fonte") == "Imobiliárias" and v.get("anunciante") in nomes}
     for k in antigos:
         del venda[k]
