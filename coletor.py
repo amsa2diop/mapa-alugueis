@@ -990,7 +990,7 @@ INFORCE_SITES = {   # o endereço de cada imóvel no mapa do site já traz preç
     "Aliança Viva": "https://www.aliancaviva.com.br",
 }
 LOPES_NT = "https://www.lopesnovatijuca.com.br"
-SITES_RIO = {**INFORCE_SITES, "Lopes Nova Tijuca": LOPES_NT}
+SITES_RIO = {**INFORCE_SITES, "Lopes Nova Tijuca": LOPES_NT, "Lessa Imóveis": "https://www.lessaimoveis.com.br"}
 NOMES_BAIRRO = {"tijuca": "Tijuca", "maracana": "Maracanã", "vila-isabel": "Vila Isabel", "grajau": "Grajaú",
                 "andarai": "Andaraí", "praca-da-bandeira": "Praça da Bandeira", "rio-comprido": "Rio Comprido",
                 "estacio": "Estácio", "alto-da-boa-vista": "Alto da Boa Vista", "laranjeiras": "Laranjeiras",
@@ -1234,6 +1234,80 @@ def atualizar_attria(guardado):
     log(f"Imobiliárias Rio: Attria: {total} anúncios lidos" + (f"; falharam {len(falhas)} grupos" if falhas else ""))
     return total, falhas
 
+# ---------------- Lessa Imóveis (Niterói) ----------------
+# A lista de cada categoria (/imovel/venda/apartamento/niteroi/?pag=2) mostra o anúncio inteiro; o site é aberto a robôs.
+LESSA = "https://www.lessaimoveis.com.br"
+LESSA_CATEGORIAS = [("venda", "apartamento", "niteroi"), ("venda", "cobertura", "niteroi"), ("venda", "casa", "niteroi"),
+                    ("venda", "apartamento", "rio-de-janeiro"), ("locacao", "apartamento", "niteroi"), ("locacao", "casa", "niteroi")]
+
+def _get_html_cs(url):
+    """Como _get_html, mas respeitando a codificação que o site declara (o da Lessa é iso-8859-1)."""
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        raw = r.read(); cs = r.headers.get_content_charset() or "iso-8859-1"
+    return raw.decode(cs, "replace")
+
+def lessa_cartoes(h):
+    import html as H
+    itens = []
+    pos = [m.start() for m in re.finditer(r'<p class="imovelcard__info__ref">', h)]
+    for k, i in enumerate(pos):
+        ant = pos[k - 1] if k else 0
+        antes, bloco = h[ant:i], h[i:(pos[k + 1] if k + 1 < len(pos) else len(h))]
+        link = re.findall(r'href="(/imovel/(\d+)/[^"]+)"', antes)
+        ref = re.match(r'<p class="imovelcard__info__ref"><strong>Ref: (\w+)</strong>\s*-\s*([^<]+)</p>', bloco)
+        neg = re.findall(r'imovelcard__info__tag">([^<]+)<', antes + bloco[:300])
+        local = re.findall(r'imovelcard__info__local">([^<]+)<', antes)
+        if not (link and ref and local and neg):
+            continue
+        tipo = tipo_imovel(H.unescape(ref.group(2)).strip())
+        preco = _brl((re.search(r'imovelcard__valor__valor"><span>R\$</span>\s*([\d.,]+)', bloco) or [0, ""])[1])
+        if not tipo or not preco:
+            continue
+        bairro, _, cidade = H.unescape(local[-1]).partition(",")
+        cidade = cidade.split("/")[0].strip()
+        def n(rot):
+            m = re.search(r"<b>(\d+)</b>\s*<span>" + rot, bloco)
+            return int(m.group(1)) if m else 0
+        area = re.search(r"<b>([\d.,]+)\s*m&sup2;</b>\s*&Uacute;til", bloco) or re.search(r"<b>([\d.,]+)\s*m&sup2;</b>", bloco)
+        foto = re.findall(r'(?:data-src|src)="(https?://[^"]+\.(?:jpe?g|png|webp)[^"]*)"', antes)
+        venda = neg[-1].strip().lower() == "venda"
+        url = LESSA + link[-1][0]
+        it = _item_rio("Lessa Imóveis", ref.group(1), url, venda, preco, tipo=tipo, bairro=bairro.strip(), cidade=cidade,
+                       area=num((area.group(1) if area else "0").replace(".", "").replace(",", ".")), quartos=n("Dormit"),
+                       banheiros=n("Banheiro"), vagas=n("Vaga"), fotos=foto[-1:], titulo=f"{tipo} em {bairro.strip()}")
+        itens.append(it)
+    return itens
+
+def atualizar_lessa(guardado):
+    agora_t, falhas, total = iso(agora()), [], 0
+    for neg, tipo, cid in LESSA_CATEGORIAS:
+        grupo, novos, ok = f"{neg}|{tipo}|{cid}", {}, True
+        for pg in range(1, 30):
+            try:
+                h = _get_html_cs(f"{LESSA}/imovel/{neg}/{tipo}/{cid}/?pag={pg}")
+            except urllib.error.HTTPError as e:
+                ok = e.code == 404; break
+            except Exception:
+                ok = False; break
+            L = lessa_cartoes(h)
+            tot = re.search(r"P&aacute;gina (\d+) de (\d+)", h) or re.search(r"Página (\d+) de (\d+)", h)
+            for it in L:
+                novos[it["url"]] = it
+            if not L or not tot or int(tot.group(1)) >= int(tot.group(2)):
+                break
+            time.sleep(random.uniform(0.4, 0.8))
+        if not ok:
+            falhas.append(grupo); continue
+        for u in [u for u, g in guardado.items() if g.get("site") == "Lessa Imóveis" and g.get("g") == grupo and u not in novos]:
+            del guardado[u]
+        for u, it in novos.items():
+            antigo = guardado.get(u) or {}
+            guardado[u] = {"site": "Lessa Imóveis", "t": agora_t, "it": it, "p": 1 if neg == "venda" else 0, "g": grupo, "d": antigo.get("d") or agora_t}
+        total += len(novos)
+    log(f"Imobiliárias Rio: Lessa Imóveis: {total} anúncios lidos" + (f"; falharam {falhas}" if falhas else ""))
+    return total, falhas
+
 def atualizar_imob_rio(tudo=False):
     """Atualiza o que se sabe das imobiliárias do Rio. Devolve a lista de sites que falharam."""
     from concurrent.futures import ThreadPoolExecutor
@@ -1271,12 +1345,12 @@ def atualizar_imob_rio(tudo=False):
         do_site = [g for g in guardado.values() if g["site"] == nome]
         log(f"Imobiliárias Rio: {nome}: {lidas} páginas lidas, {sum(1 for g in do_site if g.get('it'))} imóveis, "
             f"{sum(1 for g in do_site if not g.get('t'))} na fila" + (f" ({erro})" if erro else ""))
-    try:
-        _, f_att = atualizar_attria(guardado)
-        if f_att:
-            falhas.append("Attria")
-    except Exception as e:
-        log("Imobiliárias Rio: Attria falhou:", repr(e)[:120]); falhas.append("Attria")
+    for nome, f in (("Attria", atualizar_attria), ("Lessa Imóveis", atualizar_lessa)):
+        try:
+            if f(guardado)[1]:
+                falhas.append(nome)
+        except Exception as e:
+            log(f"Imobiliárias Rio: {nome} falhou:", repr(e)[:120]); falhas.append(nome)
     salvar(IMOBRIO, guardado)
     return falhas
 

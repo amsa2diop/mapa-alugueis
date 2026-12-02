@@ -1590,14 +1590,14 @@ const SITES_MANUAIS = [
     midas('Okre Imóveis', 'Zona Sul e Tijuca.', 'okreimoveis.com.br'),
     midas('Diluane', 'Zona Sul.', 'diluanenegociosimobiliarios.com'),
   ]},
-  {titulo:'Ingá e São Domingos — Niterói', nota:'Self Spin e Spin já entram na coleta. Os portais abaixo só entram em parte.', itens:[
+  {titulo:'Ingá e São Domingos — Niterói', nota:'Self Spin, Spin, Lessa e Attria já entram na coleta. Os portais abaixo só entram em parte.', itens:[
     {nome:'OLX · Ingá', nota:'Bloqueia a coleta com frequência e muitos anúncios chegam sem a rua.', links:[['Comprar', OLX_URL('venda', 'niteroi/inga')], ['Alugar', OLX_URL('aluguel', 'niteroi/inga')]]},
     {nome:'OLX · São Domingos', nota:'Idem.', links:[['Comprar', OLX_URL('venda', 'niteroi/sao-domingos')], ['Alugar', OLX_URL('aluguel', 'niteroi/sao-domingos')]]},
     {nome:'Imovelweb · Ingá', nota:'Quase sempre bloqueia a coleta. O endereço aceita quartos e valor; metragem e condomínio ficam para a página.', links:[['Comprar · 2 quartos', IW_URL('venda', 'inga-niteroi', 2)], ['Comprar · 3 quartos', IW_URL('venda', 'inga-niteroi', 3)], ['Alugar · 2 quartos', IW_URL('aluguel', 'inga-niteroi', 2)]]},
     {nome:'Imovelweb · São Domingos', nota:'Idem.', links:[['Comprar · 2 quartos', IW_URL('venda', 'sao-domingos-niteroi', 2)], ['Comprar · 3 quartos', IW_URL('venda', 'sao-domingos-niteroi', 3)], ['Alugar · 2 quartos', IW_URL('aluguel', 'sao-domingos-niteroi', 2)]]},
     {nome:'Self Spin', nota:'Maior administradora de Niterói. A coleta lê o aluguel inteiro do site; o site não tem venda.', links:[['Alugar · Niterói', 'https://www.selfspin.com.br/imoveis/para-alugar/niteroi-rj']]},
     {nome:'Spin Inovações Imobiliárias', nota:'Venda. Anuncia por várias lojas (ex.: Prime Niterói SPN) nos portais; a coleta pega o que sai neles.', links:[['Prime Niterói no ZAP', 'https://www.zapimoveis.com.br/imobiliaria/891263/']]},
-    {nome:'Lessa Imóveis', nota:'Fora da coleta. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://www.lessaimoveis.com.br/']]},
+    {nome:'Lessa Imóveis', nota:'Já entra na coleta (venda, cerca de 90 anúncios); vale conferir direto. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://www.lessaimoveis.com.br/']]},
     {nome:'Paiva Soluções', nota:'Fora da coleta. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://paivasolucoesimobiliarias.com.br/']]},
     {nome:'Attria', nota:'Página do Edifício dos Bancários.', links:[['Edifício dos Bancários', 'https://www.attria.com.br/condominio/ed-bancarios-inga-niteroi-rj']]},
   ]},
@@ -1608,14 +1608,12 @@ const SITES_MANUAIS = [
   {titulo:'Fora da coleta — sem filtro pronto', nota:'Abrem a busca do próprio site; aplique o filtro base lá.', itens:[
     {nome:'CEMA Imobiliária', nota:'Forte em aluguel na Zona Sul. O site não permite leitura automática.', links:[['Abrir site', 'https://www.cemaimobiliaria.com.br/']]},
     {nome:'MaisVeloz Imóveis', nota:'Muitos anúncios em Laranjeiras. A leitura do catálogo deu erro.', links:[['Comprar e alugar', 'https://maisvelozimoveis.com.br/']]},
-    {nome:'APSA', nota:'Administradora forte em aluguel na Tijuca e na Zona Sul. Ainda sem leitor.', links:[['Alugar', 'https://apsa.com.br/aluguel/']]},
+    {nome:'APSA', nota:'Administradora forte em aluguel na Tijuca e na Zona Sul. A busca roda num serviço interno que exige credencial; a coleta não usa.', links:[['Alugar', 'https://apsa.com.br/aluguel/']]},
     {nome:'Privilégio Imóveis', nota:'Tijuca e Zona Sul. Os dados só aparecem para quem navega no site.', links:[['Abrir site', 'https://privilegioimoveis.com.br/']]},
     {nome:'Lopes Enjoy', nota:'Zona Sul e Tijuca. O site não permite leitura automática.', links:[['Imóveis', 'https://enjoyimoveis.com.br/imoveis']]},
     {nome:'Miguez Imobiliária', nota:'Tijuca. O site não permite leitura automática.', links:[['Abrir site', 'https://www.miguezimobiliaria.com.br/']]},
     {nome:'Coutinho Imóveis', nota:'O site não permite leitura automática.', links:[['Abrir site', 'https://www.coutinhoimoveis.com.br/']]},
     {nome:'Real Up', nota:'Zona Sul. O site não permite leitura automática.', links:[['Abrir site', 'https://realup.com.br/']]},
-    {nome:'Quartier Imóveis', nota:'Zona Sul. Ainda sem leitor.', links:[['Abrir site', 'https://www.quartierimoveis.com.br/']]},
-    {nome:'Henrique Imóveis', nota:'Laranjeiras. Ainda sem leitor.', links:[['Abrir site', 'https://www.henriqueimoveis.com.br/']]},
   ]},
   {titulo:'Instagram', nota:'Muito imóvel aparece lá antes dos sites, e o site não consegue ler o Instagram. No app, abra a aba “Recentes” das hashtags. Os perfis vêm do site de cada imobiliária.', itens:[
     {nome:'Hashtags · Tijuca', largo:true, nota:'Posts mais recentes com a hashtag.', links:['apartamentotijuca', 'imoveistijuca', 'vendatijuca', 'alugueltijuca', 'aptotijuca'].map(h => ['#' + h, 'https://www.instagram.com/explore/tags/' + h + '/'])},
