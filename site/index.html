@@ -86,6 +86,10 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:0}
 .fontes .q{margin-left:auto;color:var(--ink3)}
 .fontes .nome{display:flex;flex-direction:column;line-height:1.25}
 .fontes .quando{font-size:11px;color:var(--ink3)}
+.sub-fontes{margin:2px 0 6px 18px;border-left:2px solid var(--line);padding-left:10px}
+.sub-fontes summary{cursor:pointer;font-size:12px;color:var(--ink2);padding:3px 0}
+.sub-fontes label{padding:3px 0;font-size:12.5px}
+.sub-fontes small{color:var(--ink3)}
 .fontes .st{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none}
 .st-ok{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
 .st-aviso{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
@@ -171,6 +175,9 @@ body:not([data-det="1"]) .det-aluguel,body[data-neg=aluguel]:not([data-det="1"])
 .sites-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
 .site-item{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
 .site-item.largo{grid-column:1/-1}
+.site-topo{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.est{border:0;background:none;font-size:20px;line-height:1;cursor:pointer;color:var(--ink3);padding:0 2px}
+.est.on{color:#e0a100}
 .site-item b{font-size:14px}
 .site-item small{font-size:12.5px;color:var(--ink2);flex:1}
 .site-links{display:flex;flex-wrap:wrap;gap:6px}
@@ -206,7 +213,7 @@ body:not([data-det="1"]) .det-aluguel,body[data-neg=aluguel]:not([data-det="1"])
 .marker-icon-middle{opacity:.9!important;width:10px!important;height:10px!important;margin-left:-5px!important;margin-top:-5px!important;background:#2f7d55!important;border:2px solid #fff!important;cursor:copy!important}
 .carr .nav{position:absolute;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.92);color:#141414;display:grid;place-items:center;font-size:15px;opacity:0;transition:opacity .15s}
 .carr:hover .nav{opacity:1}
-@media (hover:none){.carr .nav{opacity:.85}}
+@media (hover:none){.carr .nav{opacity:.85;width:38px;height:38px;font-size:19px}}
 .carr .ant{left:8px}.carr .prox{right:8px}
 .carr .cont{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:2px 7px;border-radius:999px}
 .carr .play{border:0;cursor:pointer;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;align-items:center;gap:8px;background:rgba(0,0,0,.72);color:#fff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 16px 10px 12px;border-radius:999px;white-space:nowrap}
@@ -474,7 +481,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     </div>
     <div class="grupo">
       <h3>Mostrar</h3>
-      <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="novos" title="Só os anúncios que você ainda não abriu (os ocultos continuam escondidos)">◌ Só não vistos</button><button class="tg" data-tg="oculto"></button></div>
+      <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
     </div>
     <div class="grupo">
       <div class="cab-fontes"><h3>Fontes</h3>
@@ -518,7 +525,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="vista-lista" id="vistaLista">
       <div class="cab-lista">
         <div class="meta num" id="contLista"></div>
-        <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="novos" title="Só os anúncios que você ainda não abriu (os ocultos continuam escondidos)">◌ Só não vistos</button><button class="tg" data-tg="oculto"></button></div>
+        <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
         <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button></div>
         <div class="chips" id="fEndereco" title="Sem endereço: o bairro é do seu perímetro, mas o site não informou o local exato">
           <button data-v="todos">Todos</button><button data-v="com">Com endereço</button><button data-v="sem">Sem endereço<span class="num" id="endSemN"></span></button>
@@ -587,7 +594,7 @@ let DADOS = {anuncios: []};
 let CONFIG = {};
 // "vistos" é o nome antigo da marcação que hoje é "oculto"; "abertos" marca sozinho o que já foi clicado
 let MEM = LS.get('memoria', {favoritos:{}, vistos:{}, abertos:{}, perimetro:null, perimetro_t:0});
-MEM.favoritos ||= {}; MEM.vistos ||= {}; MEM.abertos ||= {}; MEM.presets ||= {}; MEM.ruas ||= {}; MEM.visitas ||= {};
+MEM.favoritos ||= {}; MEM.vistos ||= {}; MEM.abertos ||= {}; MEM.presets ||= {}; MEM.ruas ||= {}; MEM.visitas ||= {}; MEM.sitesFav ||= {};
 // rua que já começa oculta; t:1 faz qualquer mudança feita na tela (aqui ou noutro aparelho) valer mais
 const RUA_INICIAL = 'niteroi:araujo pimenta';
 MEM.ruas[RUA_INICIAL] ||= {v:true, nome:'Rua Doutor Araújo Pimenta', cidade:'Niterói', t:1};
@@ -595,11 +602,12 @@ const st0 = LS.get('filtros3', {}); if (st0.fontes && !st0.fontesV2) { st0.fonte
 // fonte nova (Loft) entra ligada para quem já tinha filtros salvos
 function fontesNovas(o){ if (o && o.fontes && !o.fontesV3) { o.fontes = [...new Set([...o.fontes, 'Loft'])]; o.fontesV3 = 1; } return o; }
 fontesNovas(st0); LS.set('filtros3', st0);
-const st = Object.assign({faixas:{total:[0,3000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]}, area:40, quartos:0, novo:0, soFav:false, soNovos:false, ocultos:'esconder', fontes:FONTES.slice(), perim:true, colunas:3, ordem:'novo', vista:'mapa', tipo:'todos', endereco:'todos'}, LS.get('filtros3', {}));
+const st = Object.assign({faixas:{total:[0,3000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]}, area:40, quartos:0, novo:0, soFav:false, visao:'todos', agOff:[], ocultos:'esconder', fontes:FONTES.slice(), perim:true, colunas:3, ordem:'novo', vista:'mapa', tipo:'todos', endereco:'todos'}, LS.get('filtros3', {}));
 if (st.vista === 'sem') { st.vista = 'lista'; st.endereco = 'sem'; }
 if (st.mostrar !== undefined) { st.soFav = st.mostrar === 'fav'; delete st.mostrar; }
 delete st.visto;
 st.ocultos ||= 'esconder';
+if (st.soNovos) st.visao = 'nao'; delete st.soNovos; st.visao ||= 'todos'; st.agOff ||= [];
 if (!st.faixas) st.faixas = {total:[0,3000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]};
 if (typeof st.total === 'number') { st.faixas.total[1] = st.total; delete st.total; }
 if (!st.neg) st.neg = 'aluguel';
@@ -740,12 +748,12 @@ const Nuvem = {
       this.cancelar = this.ref.onSnapshot(s => {
         if (!s.exists || s.metadata.hasPendingWrites) return;
         MEM = juntar(MEM, this.ler(s.data())); LS.set('memoria', MEM);
-        aplicarPrefsDaNuvem(); pintarVisitas();
+        aplicarPrefsDaNuvem(); atualizarSites();
         if (!editando) { desenharPerimetro(); desenharAreas(); redesenhar(); }
       }, () => this.marcar('err', 'sem acesso', u.photoURL));
       LS.set('memoria', MEM);
       this.registrarUso();
-      aplicarPrefsDaNuvem(); pintarVisitas();
+      aplicarPrefsDaNuvem(); atualizarSites();
       desenharPerimetro(); desenharAreas(); redesenhar();
       this.marcar('ok', (u.displayName || u.email || 'conectado').split(' ')[0], u.photoURL);
     } catch (e) {
@@ -754,10 +762,10 @@ const Nuvem = {
       toast('Sem permissão para ler a memória desta conta');
     }
   },
-  serializar(m){ return {favoritos: m.favoritos, vistos: m.vistos, abertos: m.abertos || {}, presets: m.presets || {}, ruas: m.ruas || {}, visitas: m.visitas || {}, perimetro: JSON.stringify(m.perimetro || null), perimetro_t: m.perimetro_t || 0,
+  serializar(m){ return {favoritos: m.favoritos, vistos: m.vistos, abertos: m.abertos || {}, presets: m.presets || {}, ruas: m.ruas || {}, visitas: m.visitas || {}, sitesFav: m.sitesFav || {}, perimetro: JSON.stringify(m.perimetro || null), perimetro_t: m.perimetro_t || 0,
     filtros: JSON.stringify(m.filtros || null), filtros_t: m.filtros_t || 0}; },
   ler(d){ let p = null, f = null; try { p = JSON.parse(d.perimetro || 'null'); } catch {} try { f = JSON.parse(d.filtros || 'null'); } catch {}
-    return {favoritos: d.favoritos || {}, vistos: d.vistos || {}, abertos: d.abertos || {}, presets: d.presets || {}, ruas: d.ruas || {}, visitas: d.visitas || {}, perimetro: p, perimetro_t: d.perimetro_t || 0, filtros: f, filtros_t: d.filtros_t || 0}; },
+    return {favoritos: d.favoritos || {}, vistos: d.vistos || {}, abertos: d.abertos || {}, presets: d.presets || {}, ruas: d.ruas || {}, visitas: d.visitas || {}, sitesFav: d.sitesFav || {}, perimetro: p, perimetro_t: d.perimetro_t || 0, filtros: f, filtros_t: d.filtros_t || 0}; },
   // marca que o site foi usado (no máximo uma vez por hora); a coleta automática pausa após 7 dias sem uso
   async registrarUso(){
     if (!this.user) return;
@@ -788,7 +796,7 @@ const Nuvem = {
 function juntar(a, b){
   const m = {favoritos:{}, vistos:{}, abertos:Object.assign({}, a.abertos || {}, b.abertos || {}), visitas:{}, perimetro:null, perimetro_t:0};
   for (const k of new Set([...Object.keys(a.visitas || {}), ...Object.keys(b.visitas || {})])) m.visitas[k] = Math.max((a.visitas || {})[k] || 0, (b.visitas || {})[k] || 0);   // vale a consulta mais recente
-  for (const k of ['favoritos','vistos','presets','ruas']) {
+  for (const k of ['favoritos','vistos','presets','ruas','sitesFav']) {
     m[k] = Object.assign({}, a[k] || {});
     for (const [id, v] of Object.entries(b[k] || {})) if (!m[k][id] || (m[k][id].t || 0) <= (v.t || 0)) m[k][id] = v;
   }
@@ -935,7 +943,8 @@ function filtrar(){
     (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
     (!st.novo || ehNovo(x, st.novo)) &&
     (!st.soFav || fav(x)) &&
-    (!st.soNovos || !aberto(x)) &&   // só os que a pessoa ainda não abriu
+    (st.visao === 'todos' || (st.visao === 'sim') === aberto(x)) &&   // vistos = já abertos pela pessoa
+    (x.fonte !== 'Imobiliárias' || !st.agOff.includes(x.anunciante)) &&
     (st.ocultos === 'mostrar' || (st.ocultos === 'so') === oculto(x)) &&
     (!st.perim || x.lat == null || noPerimetro(x))
   );
@@ -1575,7 +1584,7 @@ const VEND = neg => neg === 'venda';
 // sites da plataforma Midas (mesma busca, mesmos parâmetros); só o Rio
 const MIDAS_URL = (dom, neg) => `https://www.${dom}/imoveis/${VEND(neg) ? 'venda' : 'aluguel'}/apartamento/rj/rio-de-janeiro/tijuca#/?tipoNegocio=${VEND(neg) ? 'VA,VL' : 'AA'}&n=1&uf=rj&mb=s&slug=0&page=1&quartos=2,3&areautil=65,0&valor=0,${VEND(neg) ? 400000 : 3000}&valorCondominio=0,1000&ordem=dataPublicacao-DESC`;
 const OLX_URL = (neg, onde) => `https://www.olx.com.br/imoveis/${neg}/apartamentos/estado-rj/${onde}?pe=${VEND(neg) ? 400000 : 3000}&ros=2&ss=65&sf=1`;
-const IW_URL = (neg, onde, q) => `https://www.imovelweb.com.br/apartamentos-${neg}-${onde}-${q}-quartos-menos-${VEND(neg) ? 400000 : 3000}-reales.html`;
+const IW_URL = (neg, onde) => `https://www.imovelweb.com.br/apartamentos-${neg}-${onde}-mais-de-2-quartos-menos-${VEND(neg) ? 400000 : 3000}-reales.html`;
 const midas = (nome, nota, dom, aluguel = true) => ({nome, nota, links: [['Comprar · Tijuca', MIDAS_URL(dom, 'venda')]].concat(aluguel ? [['Alugar · Tijuca', MIDAS_URL(dom, 'aluguel')]] : [])});
 const SITES_MANUAIS = [
   {titulo:'Imobiliárias do Rio — Tijuca', nota:'Recusam o servidor da coleta, então a busca é à mão. Os links já abrem com o filtro base.', itens:[
@@ -1590,20 +1599,20 @@ const SITES_MANUAIS = [
     midas('Okre Imóveis', 'Zona Sul e Tijuca.', 'okreimoveis.com.br'),
     midas('Diluane', 'Zona Sul.', 'diluanenegociosimobiliarios.com'),
   ]},
-  {titulo:'Ingá e São Domingos — Niterói', nota:'Self Spin, Spin, Lessa e Attria já entram na coleta. Os portais abaixo só entram em parte.', itens:[
+  {titulo:'Ingá e São Domingos — Niterói', nota:'Self Spin e Lessa já entram na coleta; a venda do Spin chega pelos portais. Os portais abaixo só entram em parte.', itens:[
     {nome:'OLX · Ingá', nota:'Bloqueia a coleta com frequência e muitos anúncios chegam sem a rua.', links:[['Comprar', OLX_URL('venda', 'niteroi/inga')], ['Alugar', OLX_URL('aluguel', 'niteroi/inga')]]},
     {nome:'OLX · São Domingos', nota:'Idem.', links:[['Comprar', OLX_URL('venda', 'niteroi/sao-domingos')], ['Alugar', OLX_URL('aluguel', 'niteroi/sao-domingos')]]},
-    {nome:'Imovelweb · Ingá', nota:'Quase sempre bloqueia a coleta. O endereço aceita quartos e valor; metragem e condomínio ficam para a página.', links:[['Comprar · 2 quartos', IW_URL('venda', 'inga-niteroi', 2)], ['Comprar · 3 quartos', IW_URL('venda', 'inga-niteroi', 3)], ['Alugar · 2 quartos', IW_URL('aluguel', 'inga-niteroi', 2)]]},
-    {nome:'Imovelweb · São Domingos', nota:'Idem.', links:[['Comprar · 2 quartos', IW_URL('venda', 'sao-domingos-niteroi', 2)], ['Comprar · 3 quartos', IW_URL('venda', 'sao-domingos-niteroi', 3)], ['Alugar · 2 quartos', IW_URL('aluguel', 'sao-domingos-niteroi', 2)]]},
+    {nome:'Imovelweb · Ingá', nota:'Quase sempre bloqueia a coleta. Já abre com 2+ quartos e o valor; metragem e condomínio ficam para a página.', links:[['Comprar', IW_URL('venda', 'inga-niteroi')], ['Alugar', IW_URL('aluguel', 'inga-niteroi')]]},
+    {nome:'Imovelweb · São Domingos', nota:'Idem.', links:[['Comprar', IW_URL('venda', 'sao-domingos-niteroi')], ['Alugar', IW_URL('aluguel', 'sao-domingos-niteroi')]]},
     {nome:'Self Spin', nota:'Maior administradora de Niterói. A coleta lê o aluguel inteiro do site; o site não tem venda.', links:[['Alugar · Niterói', 'https://www.selfspin.com.br/imoveis/para-alugar/niteroi-rj']]},
-    {nome:'Spin Inovações Imobiliárias', nota:'Venda. Anuncia por várias lojas (ex.: Prime Niterói SPN) nos portais; a coleta pega o que sai neles.', links:[['Prime Niterói no ZAP', 'https://www.zapimoveis.com.br/imobiliaria/891263/']]},
+    {nome:'Spin Imóveis', nota:'Venda em Niterói. O robots.txt do site barra os robôs, então a coleta não lê; a venda deles chega pelos portais.', links:[['Comprar · Niterói', 'https://www.spinimoveis.com/imoveis/a-venda/niteroi'], ['Alugar · Niterói', 'https://www.spinimoveis.com/imoveis/para-alugar/niteroi'], ['Prime Niterói no ZAP', 'https://www.zapimoveis.com.br/imobiliaria/891263/']]},
     {nome:'Lessa Imóveis', nota:'Já entra na coleta (venda, cerca de 90 anúncios); vale conferir direto. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://www.lessaimoveis.com.br/']]},
     {nome:'Paiva Soluções', nota:'Fora da coleta. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://paivasolucoesimobiliarias.com.br/']]},
     {nome:'Attria', nota:'Página do Edifício dos Bancários.', links:[['Edifício dos Bancários', 'https://www.attria.com.br/condominio/ed-bancarios-inga-niteroi-rj']]},
   ]},
   {titulo:'Tijuca — portais com cobertura só parcial', nota:'A coleta lê uma parte; vale conferir direto.', itens:[
     {nome:'OLX · Tijuca', nota:'Bloqueia a coleta com frequência e muitos anúncios chegam sem a rua.', links:[['Comprar', OLX_URL('venda', 'rio-de-janeiro/tijuca')], ['Alugar', OLX_URL('aluguel', 'rio-de-janeiro/tijuca')]]},
-    {nome:'Imovelweb · Tijuca', nota:'Quase sempre bloqueia a coleta. O endereço aceita quartos e valor; metragem e condomínio ficam para a página.', links:[['Comprar · 2 quartos', IW_URL('venda', 'tijuca-rio-de-janeiro', 2)], ['Comprar · 3 quartos', IW_URL('venda', 'tijuca-rio-de-janeiro', 3)], ['Alugar · 2 quartos', IW_URL('aluguel', 'tijuca-rio-de-janeiro', 2)]]},
+    {nome:'Imovelweb · Tijuca', nota:'Quase sempre bloqueia a coleta. Já abre com 2+ quartos e o valor; metragem e condomínio ficam para a página.', links:[['Comprar', IW_URL('venda', 'tijuca-rio-de-janeiro')], ['Alugar', IW_URL('aluguel', 'tijuca-rio-de-janeiro')]]},
   ]},
   {titulo:'Fora da coleta — sem filtro pronto', nota:'Abrem a busca do próprio site; aplique o filtro base lá.', itens:[
     {nome:'CEMA Imobiliária', nota:'Forte em aluguel na Zona Sul. O site não permite leitura automática.', links:[['Abrir site', 'https://www.cemaimobiliaria.com.br/']]},
@@ -1624,10 +1633,16 @@ const SITES_MANUAIS = [
 // última consulta de cada link: guardada na memória compartilhada (vale em todos os aparelhos do mesmo login)
 const slugSite = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 const chaveVisita = (nome, rot) => slugSite(nome) + '__' + slugSite(rot);
+function duracao(ms){
+  const m = Math.floor(ms / 6e4); if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60); if (h < 24) return `${h} h${m % 60 ? ` ${m % 60} min` : ''}`;
+  const d = Math.floor(h / 24); return `${d} ${d === 1 ? 'dia' : 'dias'}${h % 24 ? ` e ${h % 24} h` : ''}`;
+}
 function textoVisita(t){
   if (!t) return {txt:'nunca acessado', cls:'nunca'};
-  const d = Math.floor((Date.now() - t) / 864e5);
-  return {txt: d <= 0 ? 'acessado hoje' : d === 1 ? '1 dia sem acessar' : `${d} dias sem acessar`, cls: d >= 14 ? 'velho' : d >= 7 ? 'vel' : ''};
+  const ms = Date.now() - t, d = Math.floor(ms / 864e5);
+  const quando = new Date(t).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}).replace(',', '');
+  return {txt: `${quando} · ${ms < 6e4 ? 'agora' : 'há ' + duracao(ms)}`, cls: d >= 14 ? 'velho' : d >= 7 ? 'vel' : ''};
 }
 function pintarVisitas(){
   document.querySelectorAll('#vistaSites a.lk').forEach(a => {
@@ -1635,17 +1650,33 @@ function pintarVisitas(){
     em.textContent = v.txt; em.className = v.cls;
   });
 }
-function desenharSites(){
+setInterval(() => { if (st.vista === 'sites') pintarVisitas(); }, 60000);
+// favoritos da aba Sites: valem em todos os aparelhos do mesmo login
+const favSite = nome => !!(MEM.sitesFav && MEM.sitesFav[slugSite(nome)] && MEM.sitesFav[slugSite(nome)].v);
+function cartaoSite(s){
+  const f = favSite(s.nome);
+  return `<div class="site-item${s.largo ? ' largo' : ''}"><div class="site-topo"><b>${esc(s.nome)}</b><button type="button" class="est${f ? ' on' : ''}" data-estrela="${slugSite(s.nome)}" aria-label="${f ? 'Tirar dos favoritos' : 'Favoritar'}" title="${f ? 'Tirar dos favoritos' : 'Favoritar este site'}">${f ? '★' : '☆'}</button></div><small>${esc(s.nota)}</small><div class="site-links">` +
+    s.links.map(([t, u]) => `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener" data-k="${chaveVisita(s.nome, t)}"><span>${esc(t)} ↗</span><em></em></a>`).join('') + '</div></div>';
+}
+function desenharSites(refazer){
   const el = $('#vistaSites');
-  if (!el.firstChild) {
-    el.innerHTML = '<div class="miolo"><p class="base-filtro"><b>Filtro base:</b> ' + esc(BASE_FILTRO) + '. Cada site aplica o que o endereço dele aceita. Quando você abre um link, a data fica guardada e o contador de dias aparece embaixo.</p>' +
-      SITES_MANUAIS.map(g => `<h2>${esc(g.titulo)}</h2><p>${esc(g.nota)}</p><div class="sites-grade">` +
-        g.itens.map(s => `<div class="site-item${s.largo ? ' largo' : ''}"><b>${esc(s.nome)}</b><small>${esc(s.nota)}</small><div class="site-links">` +
-          s.links.map(([t, u]) => `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener" data-k="${chaveVisita(s.nome, t)}"><span>${esc(t)} ↗</span><em></em></a>`).join('') + '</div></div>').join('') + '</div>').join('') + '</div>';
+  if (!el.firstChild || refazer) {
+    const y = el.scrollTop, favs = SITES_MANUAIS.flatMap(g => g.itens).filter(it => favSite(it.nome));
+    el.innerHTML = '<div class="miolo"><p class="base-filtro"><b>Filtro base:</b> ' + esc(BASE_FILTRO) + '. Cada site aplica o que o endereço dele aceita. Quando você abre um link, o horário fica guardado e aparece embaixo, com o tempo desde a última vez.</p>' +
+      (favs.length ? `<h2>★ Meus favoritos</h2><p>Os sites que você marcou com a estrela.</p><div class="sites-grade">${favs.map(cartaoSite).join('')}</div>` : '') +
+      SITES_MANUAIS.map(g => `<h2>${esc(g.titulo)}</h2><p>${esc(g.nota)}</p><div class="sites-grade">${g.itens.map(cartaoSite).join('')}</div>`).join('') + '</div>';
+    el.scrollTop = y;
   }
   pintarVisitas();
 }
+function atualizarSites(){ if ($('#vistaSites').firstChild) desenharSites(true); }
 $('#vistaSites').addEventListener('click', e => {
+  const est = e.target.closest('.est');
+  if (est) {
+    const k = est.dataset.estrela; MEM.sitesFav ||= {};
+    const val = {v: !(MEM.sitesFav[k] && MEM.sitesFav[k].v), t: Date.now()}; MEM.sitesFav[k] = val;
+    LS.set('memoria', MEM); Nuvem.marcacao('sitesFav', {[k]: val}); desenharSites(true); return;
+  }
   const a = e.target.closest('a.lk'); if (!a) return;
   const t = Date.now(); MEM.visitas ||= {}; MEM.visitas[a.dataset.k] = t;
   LS.set('memoria', MEM); Nuvem.marcacao('visitas', {[a.dataset.k]: t});
@@ -1673,12 +1704,23 @@ function estadoFonte(f, s){
     return {nivel:'aviso', icone:'!', quando:'atrasada · ' + quando(s.sucesso), dica:'A coleta automática (no GitHub) não roda há algum tempo.'};
   return {nivel:'ok', icone:'✓', quando: quando(s.sucesso), dica:`Coleta ok ${quando(s.sucesso)}${obs}`};
 }
+// cada imobiliária que a fonte "Imobiliárias" reúne, com quantos anúncios traz (principais + os que só aparecem como "também em")
+function subFontes(){
+  const ag = {};
+  for (const x of DADOS.anuncios) {
+    if (x.fonte === 'Imobiliárias') (ag[x.anunciante || '—'] ||= {p:0, t:0}).p++;
+    for (const t of x.tambem || []) if (t.fonte === 'Imobiliárias') (ag[t.quem || '—'] ||= {p:0, t:0}).t++;
+  }
+  const lista = Object.entries(ag).sort((a, b) => (b[1].p + b[1].t) - (a[1].p + a[1].t));
+  return `<details class="sub-fontes"${LS.get('sub_fontes_aberto', false) ? ' open' : ''}><summary>Ver cada imobiliária (${lista.length})</summary>` +
+    lista.map(([n, c]) => `<label title="${c.p} como anúncio principal${c.t ? ` e ${c.t} listados também aqui` : ''}"><input type="checkbox" data-ag="${esc(n)}" ${st.agOff.includes(n) ? '' : 'checked'}><span class="nome">${esc(n)}</span><span class="q num">${c.p}${c.t ? ` <small>+${c.t}</small>` : ''}</span></label>`).join('') + '</details>';
+}
 function desenharFontes(){
   const cont = {}; DADOS.anuncios.forEach(x => cont[x.fonte] = (cont[x.fonte] || 0) + 1);
   $('#fontes').innerHTML = FONTES.map(f => {
     const s = (DADOS.fontes || {})[f] || {};
     const est = estadoFonte(f, s);
-    return `<label title="${esc(est.dica)}"><input type="checkbox" data-f="${f}" ${st.fontes.includes(f) ? 'checked' : ''}><span class="pt" style="background:${COR[f]}"></span><span class="nome">${f}<small class="quando">${esc(est.quando)}</small></span><span class="q num">${(cont[f] || 0).toLocaleString('pt-BR')}</span><span class="st st-${est.nivel}" aria-label="${esc(est.dica)}">${est.icone}</span></label>`;
+    return `<label title="${esc(est.dica)}"><input type="checkbox" data-f="${f}" ${st.fontes.includes(f) ? 'checked' : ''}><span class="pt" style="background:${COR[f]}"></span><span class="nome">${f}<small class="quando">${esc(est.quando)}</small></span><span class="q num">${(cont[f] || 0).toLocaleString('pt-BR')}</span><span class="st st-${est.nivel}" aria-label="${esc(est.dica)}">${est.icone}</span></label>` + (f === 'Imobiliárias' ? subFontes() : '');
   }).join('');
   pintarTodas();
 }
@@ -1705,9 +1747,10 @@ $('#btDetalhar').addEventListener('click', () => { st.detalhe = !st.detalhe; pin
 REPINTA.push(pintarDetalhe); pintarDetalhe(); chips('#fQuartos', 'quartos', Number); chips('#fTipo', 'tipo', String); chips('#fEndereco', 'endereco', String); chips('.fNovo', 'novo', Number);
 // botões de "Mostrar": favoritos liga/desliga; ocultos gira entre escondidos → junto com os outros → só eles
 const CICLO_OCULTO = {esconder:'mostrar', mostrar:'so', so:'esconder'};
+const CICLO_VISAO = {todos:'nao', nao:'sim', sim:'todos'};
 function pintarMostrar(){
   document.querySelectorAll('.tg[data-tg=fav]').forEach(b => b.classList.toggle('on', !!st.soFav));
-  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => b.classList.toggle('on', !!st.soNovos));
+  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => { b.classList.toggle('on', st.visao !== 'todos'); b.textContent = ({todos:'◌ Vistos e não vistos', nao:'◌ Só não vistos', sim:'● Só vistos'})[st.visao]; });
   const n = DADOS.anuncios.reduce((s, x) => s + (oculto(x) ? 1 : 0), 0);
   document.querySelectorAll('.tg[data-tg=oculto]').forEach(b => {
     b.classList.toggle('on', st.ocultos !== 'esconder');
@@ -1717,7 +1760,7 @@ function pintarMostrar(){
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('.tg'); if (!b) return;
-  if (b.dataset.tg === 'fav') st.soFav = !st.soFav; else if (b.dataset.tg === 'novos') st.soNovos = !st.soNovos; else st.ocultos = CICLO_OCULTO[st.ocultos] || 'esconder';
+  if (b.dataset.tg === 'fav') st.soFav = !st.soFav; else if (b.dataset.tg === 'novos') st.visao = CICLO_VISAO[st.visao] || 'todos'; else st.ocultos = CICLO_OCULTO[st.ocultos] || 'esconder';
   pintarMostrar(); redesenhar();
 });
 pintarMostrar();
@@ -1758,7 +1801,10 @@ $('#btTodas').addEventListener('click', () => {
 });
 $('#fPerim').checked = st.perim;
 $('#fPerim').addEventListener('change', e => { st.perim = e.target.checked; redesenhar(); });
-$('#fontes').addEventListener('change', e => { const f = e.target.dataset.f; if (!f) return; st.fontes = e.target.checked ? [...new Set([...st.fontes, f])] : st.fontes.filter(x => x !== f); pintarTodas(); redesenhar(); });
+$('#fontes').addEventListener('toggle', e => { if (e.target.matches('details.sub-fontes')) LS.set('sub_fontes_aberto', e.target.open); }, true);
+$('#fontes').addEventListener('change', e => {
+  if (e.target.dataset.ag !== undefined) { const n = e.target.dataset.ag; st.agOff = e.target.checked ? st.agOff.filter(x => x !== n) : [...new Set([...st.agOff, n])]; redesenhar(); return; }
+  const f = e.target.dataset.f; if (!f) return; st.fontes = e.target.checked ? [...new Set([...st.fontes, f])] : st.fontes.filter(x => x !== f); pintarTodas(); redesenhar(); });
 $('#ordem').value = st.ordem;
 $('#ordem').addEventListener('change', e => { st.ordem = e.target.value; desenharLista(); guardarFiltros(); });
 REPINTA.push(() => { $('#ordem').value = st.ordem; $('#fPerim').checked = st.perim; pintarColunas(); });
@@ -1847,6 +1893,11 @@ document.addEventListener('click', e => {
   const foto = e.target.closest('.carr[data-id]');
   if (foto && !TOQUE && !e.target.closest('button, a') && !foto.dataset.arrastou && !foto.closest('.amp')) {
     const x = porId(foto.dataset.id); if (x) { e.stopPropagation(); abrirAmpliado(x); return; }
+  }
+  // celular: tocar na borda esquerda ou direita da foto passa a foto (sem precisar acertar a seta)
+  if (foto && TOQUE && !e.target.closest('button, a') && !foto.dataset.arrastou && foto.querySelectorAll('.trilho img').length > 1) {
+    const r = foto.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width;
+    if (fx < 0.3 || fx > 0.7) { e.stopPropagation(); completarFotos(foto); trocarFoto(foto, fx < 0.3 ? -1 : 1); return; }
   }
   const b = e.target.closest('[data-a]'); if (!b) return;
   const a = b.dataset.a;
@@ -1980,7 +2031,7 @@ $('#ruaNova').addEventListener('submit', e => {
 });
 
 /* ================= filtros salvos (presets) ================= */
-const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'soNovos', 'perim'];
+const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'visao', 'perim'];
 const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
 let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
 const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -1994,7 +2045,7 @@ function selecaoAtual(){
 // compara só o que tem efeito: régua escondida não conta como mudança
 function assinatura(d){
   const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
-  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, !!d.soFav, !!d.soNovos, !!d.perim, f.area,
+  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, !!d.soFav, d.visao || (d.soNovos ? 'nao' : 'todos'), !!d.perim, f.area,
     vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
     (d.fontes || []).slice().sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
 }
@@ -2013,7 +2064,8 @@ function resumo(d){
   if (d.vagas) P('#fVagas', d.vagas + '+ vaga' + (d.vagas > 1 ? 's' : ''));
   if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias'})[d.novo]);
   if (d.soFav) P('.painel .mostrar', 'Só favoritos');
-  if (d.soNovos) P('.painel .mostrar', 'Só não vistos');
+  const vis = d.visao || (d.soNovos ? 'nao' : 'todos');
+  if (vis !== 'todos') P('.painel .mostrar', vis === 'nao' ? 'Só não vistos' : 'Só vistos');
   if (d.fontes.length < FONTES.length) P('#fontes', d.fontes.length === 1 ? d.fontes[0] : `${d.fontes.length} de ${FONTES.length} fontes`);
   const nomes = feicoes().filter(a => (d.areas || []).includes(a.properties.id)).map(a => a.properties.nome);
   P('#areas', !d.perim || !nomes.length ? 'Sem limite de perímetro' : 'Áreas: ' + nomes.join(', '));
@@ -2061,7 +2113,7 @@ function repintarFiltros(){
 function aplicarPreset(id){
   const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
-  st.soNovos = !!d.soNovos;   // filtros salvos antes desta opção não a trazem
+  st.visao = d.visao || (d.soNovos ? 'nao' : 'todos');   // filtros salvos antes desta opção não a trazem
   st.faixas = Object.assign({}, st.faixas, d.faixas);
   if (d.fontes) st.fontes = d.fontes.slice();
   let mudouArea = false;
