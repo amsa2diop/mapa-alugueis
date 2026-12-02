@@ -170,6 +170,7 @@ body:not([data-det="1"]) .det-aluguel,body[data-neg=aluguel]:not([data-det="1"])
 .vista-sites p{font-size:13px;color:var(--ink3);margin:0 0 12px}
 .sites-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
 .site-item{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.site-item.largo{grid-column:1/-1}
 .site-item b{font-size:14px}
 .site-item small{font-size:12.5px;color:var(--ink2);flex:1}
 .site-links{display:flex;flex-wrap:wrap;gap:6px}
@@ -469,7 +470,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     </div>
     <div class="grupo">
       <h3>Mostrar</h3>
-      <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="oculto"></button></div>
+      <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="novos" title="Só os anúncios que você ainda não abriu (os ocultos continuam escondidos)">◌ Só não vistos</button><button class="tg" data-tg="oculto"></button></div>
     </div>
     <div class="grupo">
       <div class="cab-fontes"><h3>Fontes</h3>
@@ -513,7 +514,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="vista-lista" id="vistaLista">
       <div class="cab-lista">
         <div class="meta num" id="contLista"></div>
-        <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="oculto"></button></div>
+        <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="novos" title="Só os anúncios que você ainda não abriu (os ocultos continuam escondidos)">◌ Só não vistos</button><button class="tg" data-tg="oculto"></button></div>
         <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button></div>
         <div class="chips" id="fEndereco" title="Sem endereço: o bairro é do seu perímetro, mas o site não informou o local exato">
           <button data-v="todos">Todos</button><button data-v="com">Com endereço</button><button data-v="sem">Sem endereço<span class="num" id="endSemN"></span></button>
@@ -590,7 +591,7 @@ const st0 = LS.get('filtros3', {}); if (st0.fontes && !st0.fontesV2) { st0.fonte
 // fonte nova (Loft) entra ligada para quem já tinha filtros salvos
 function fontesNovas(o){ if (o && o.fontes && !o.fontesV3) { o.fontes = [...new Set([...o.fontes, 'Loft'])]; o.fontesV3 = 1; } return o; }
 fontesNovas(st0); LS.set('filtros3', st0);
-const st = Object.assign({faixas:{total:[0,3000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]}, area:40, quartos:0, novo:0, soFav:false, ocultos:'esconder', fontes:FONTES.slice(), perim:true, colunas:3, ordem:'novo', vista:'mapa', tipo:'todos', endereco:'todos'}, LS.get('filtros3', {}));
+const st = Object.assign({faixas:{total:[0,3000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]}, area:40, quartos:0, novo:0, soFav:false, soNovos:false, ocultos:'esconder', fontes:FONTES.slice(), perim:true, colunas:3, ordem:'novo', vista:'mapa', tipo:'todos', endereco:'todos'}, LS.get('filtros3', {}));
 if (st.vista === 'sem') { st.vista = 'lista'; st.endereco = 'sem'; }
 if (st.mostrar !== undefined) { st.soFav = st.mostrar === 'fav'; delete st.mostrar; }
 delete st.visto;
@@ -929,6 +930,7 @@ function filtrar(){
     (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
     (!st.novo || ehNovo(x, st.novo)) &&
     (!st.soFav || fav(x)) &&
+    (!st.soNovos || !aberto(x)) &&   // só os que a pessoa ainda não abriu
     (st.ocultos === 'mostrar' || (st.ocultos === 'so') === oculto(x)) &&
     (!st.perim || x.lat == null || noPerimetro(x))
   );
@@ -1563,6 +1565,9 @@ function trocarVista(v){
 const OLX_URL = (neg, onde) => `https://www.olx.com.br/imoveis/${neg}/apartamentos/estado-rj/${onde}`;
 const IW_URL = (neg, onde) => `https://www.imovelweb.com.br/apartamentos-${neg}-${onde}.html`;
 const SITES_MANUAIS = [
+  {titulo:'Instagram das imobiliárias', nota:'Muito imóvel aparece lá antes de chegar aos sites. Os perfis vêm do site de cada imobiliária.', itens:[
+    {nome:'Perfis', largo:true, nota:'Toque no nome para abrir o perfil.', links:[['RJC','https://www.instagram.com/rjcimobiliaria/'], ['Família Bacellar','https://www.instagram.com/bacellarfamilia/'], ['Julio Bogoricin','https://www.instagram.com/juliobogoricinimoveisrj/'], ['Solange Azevedo','https://www.instagram.com/solangeazevedoimoveis/'], ['Walker','https://www.instagram.com/walker_imobiliaria/'], ['Melhores Imóveis no Rio','https://www.instagram.com/melhoresimoveisnorio/'], ['Nova Época','https://www.instagram.com/novaepocaimoveis/'], ['Lopes Nova Tijuca','https://www.instagram.com/lopesnovatijuca/'], ['Privilégio','https://www.instagram.com/privilegioimoveis/'], ['Okre','https://www.instagram.com/okreimoveis/'], ['Diluane','https://www.instagram.com/diluanenegociosimobiliarios/'], ['Aliança Viva','https://www.instagram.com/aliancavivaimoveis/'], ['Self Spin (Niterói)','https://www.instagram.com/self.spin/'], ['Lessa (Niterói)','https://www.instagram.com/lessa_imoveis/'], ['Paiva (Niterói)','https://www.instagram.com/paivasolucoesimobiliarias/']]},
+  ]},
   {titulo:'Rio de Janeiro — fora da coleta', nota:'Nada destes sites é lido pela coleta. Parte dos anúncios pode aparecer no mapa por meio dos grandes portais.', itens:[
     {nome:'RJC Imobiliária', nota:'Tijuca, Vila Isabel e Grajaú. O site recusa o servidor da coleta.', links:[
       ['Tijuca · 2–3 quartos · 65 m²+ · até R$ 400 mil','https://www.rjcimobiliaria.com.br/imoveis/venda/apartamento/rj/rio-de-janeiro/tijuca#/?tipoNegocio=VA,VL&tipoImovel=1-ND,1-,1-10,1-4,1-46,1-3,1-47&bairros=25622&n=1&ordem=valor-ASC&uf=rj&mb=s&slug=0&page=1&quartos=2,3&areautil=65,0&valor=0,400000'],
@@ -1587,7 +1592,9 @@ const SITES_MANUAIS = [
     {nome:'Quartier Imóveis', nota:'Zona Sul. Ainda sem leitor.', links:[['Abrir site','https://www.quartierimoveis.com.br/']]},
     {nome:'Henrique Imóveis', nota:'Laranjeiras. Ainda sem leitor.', links:[['Abrir site','https://www.henriqueimoveis.com.br/']]},
   ]},
-  {titulo:'Niterói — fora da coleta', nota:'Imobiliárias menores que já tiveram anúncio que a coleta não pegou.', itens:[
+  {titulo:'Niterói — conferir à mão', nota:'Self Spin e Spin já entram na coleta; vale conferir direto no site. Lessa, Paiva e Attria ficam fora dela.', itens:[
+    {nome:'Self Spin', nota:'Maior administradora de Niterói. A coleta lê o aluguel inteiro do site; a venda do grupo só chega pelos portais.', links:[['Alugar','https://www.selfspin.com.br/imoveis/para-alugar/niteroi-rj'], ['Instagram','https://www.instagram.com/self.spin/']]},
+    {nome:'Spin Inovações Imobiliárias', nota:'Venda. Anuncia por várias lojas (ex.: Prime Niterói SPN) nos portais; a coleta pega o que sai neles.', links:[['Prime Niterói no ZAP','https://www.zapimoveis.com.br/imobiliaria/891263/']]},
     {nome:'Lessa Imóveis', nota:'Já anunciou no Edifício dos Bancários.', links:[['Abrir site','https://www.lessaimoveis.com.br/']]},
     {nome:'Paiva Soluções', nota:'Já anunciou no Edifício dos Bancários.', links:[['Abrir site','https://paivasolucoesimobiliarias.com.br/']]},
     {nome:'Attria', nota:'Página do Edifício dos Bancários.', links:[['Edifício dos Bancários','https://www.attria.com.br/condominio/ed-bancarios-inga-niteroi-rj']]},
@@ -1606,7 +1613,7 @@ function desenharSites(){
   const el = $('#vistaSites');
   if (el.firstChild) return;
   el.innerHTML = '<div class="miolo">' + SITES_MANUAIS.map(g => `<h2>${esc(g.titulo)}</h2><p>${esc(g.nota)}</p><div class="sites-grade">` +
-    g.itens.map(s => `<div class="site-item"><b>${esc(s.nome)}</b><small>${esc(s.nota)}</small><div class="site-links">` +
+    g.itens.map(s => `<div class="site-item${s.largo ? ' largo' : ''}"><b>${esc(s.nome)}</b><small>${esc(s.nota)}</small><div class="site-links">` +
       s.links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)} ↗</a>`).join('') + '</div></div>').join('') + '</div>').join('') + '</div>';
 }
 // fontes que não rodam toda hora: Imobiliárias a cada 6 h, Imovelweb uma vez por dia
@@ -1665,6 +1672,7 @@ REPINTA.push(pintarDetalhe); pintarDetalhe(); chips('#fQuartos', 'quartos', Numb
 const CICLO_OCULTO = {esconder:'mostrar', mostrar:'so', so:'esconder'};
 function pintarMostrar(){
   document.querySelectorAll('.tg[data-tg=fav]').forEach(b => b.classList.toggle('on', !!st.soFav));
+  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => b.classList.toggle('on', !!st.soNovos));
   const n = DADOS.anuncios.reduce((s, x) => s + (oculto(x) ? 1 : 0), 0);
   document.querySelectorAll('.tg[data-tg=oculto]').forEach(b => {
     b.classList.toggle('on', st.ocultos !== 'esconder');
@@ -1674,7 +1682,7 @@ function pintarMostrar(){
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('.tg'); if (!b) return;
-  if (b.dataset.tg === 'fav') st.soFav = !st.soFav; else st.ocultos = CICLO_OCULTO[st.ocultos] || 'esconder';
+  if (b.dataset.tg === 'fav') st.soFav = !st.soFav; else if (b.dataset.tg === 'novos') st.soNovos = !st.soNovos; else st.ocultos = CICLO_OCULTO[st.ocultos] || 'esconder';
   pintarMostrar(); redesenhar();
 });
 pintarMostrar();
@@ -1937,7 +1945,7 @@ $('#ruaNova').addEventListener('submit', e => {
 });
 
 /* ================= filtros salvos (presets) ================= */
-const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'perim'];
+const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'soNovos', 'perim'];
 const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
 let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
 const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -1951,7 +1959,7 @@ function selecaoAtual(){
 // compara só o que tem efeito: régua escondida não conta como mudança
 function assinatura(d){
   const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
-  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, !!d.soFav, !!d.perim, f.area,
+  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, !!d.soFav, !!d.soNovos, !!d.perim, f.area,
     vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
     (d.fontes || []).slice().sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
 }
@@ -1970,6 +1978,7 @@ function resumo(d){
   if (d.vagas) P('#fVagas', d.vagas + '+ vaga' + (d.vagas > 1 ? 's' : ''));
   if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias'})[d.novo]);
   if (d.soFav) P('.painel .mostrar', 'Só favoritos');
+  if (d.soNovos) P('.painel .mostrar', 'Só não vistos');
   if (d.fontes.length < FONTES.length) P('#fontes', d.fontes.length === 1 ? d.fontes[0] : `${d.fontes.length} de ${FONTES.length} fontes`);
   const nomes = feicoes().filter(a => (d.areas || []).includes(a.properties.id)).map(a => a.properties.nome);
   P('#areas', !d.perim || !nomes.length ? 'Sem limite de perímetro' : 'Áreas: ' + nomes.join(', '));
@@ -2017,6 +2026,7 @@ function repintarFiltros(){
 function aplicarPreset(id){
   const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
+  st.soNovos = !!d.soNovos;   // filtros salvos antes desta opção não a trazem
   st.faixas = Object.assign({}, st.faixas, d.faixas);
   if (d.fontes) st.fontes = d.fontes.slice();
   let mudouArea = false;
