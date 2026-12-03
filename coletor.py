@@ -1348,7 +1348,8 @@ def atualizar_imob_rio(tudo=False):
         do_site = [g for g in guardado.values() if g["site"] == nome]
         log(f"Imobiliárias Rio: {nome}: {lidas} páginas lidas, {sum(1 for g in do_site if g.get('it'))} imóveis, "
             f"{sum(1 for g in do_site if not g.get('t'))} na fila" + (f" ({erro})" if erro else ""))
-    for nome, f in (("Attria", atualizar_attria), ("Lessa Imóveis", atualizar_lessa)):
+    # Attria saiu da coleta: o servidor do GitHub recebe HTTP 403 (sem contornar); fica na aba Sites
+    for nome, f in (("Lessa Imóveis", atualizar_lessa),):
         try:
             if f(guardado)[1]:
                 falhas.append(nome)
@@ -2196,7 +2197,7 @@ def coletar_venda(estado, t, parte):
     return saida
 
 def corrigir_ruas(itens, limite=150):
-    """A rua escrita no anúncio vale mais que a coordenada da fonte: se o ponto cai a mais de 500 m
+    """A rua escrita no anúncio vale mais que a coordenada da fonte: se o ponto cai a mais de 1 km
     dessa rua (no OpenStreetMap), o anúncio passa a ficar na rua, como localização aproximada."""
     import math
     cache = carregar(GEOCACHE, {})
@@ -2223,7 +2224,7 @@ def corrigir_ruas(itens, limite=150):
         if not ponto or not centro or abs(ponto[0] - centro[0]) > 0.03 or abs(ponto[1] - centro[1]) > 0.03:
             continue   # a rua não foi achada perto do bairro: não mexe
         d = math.hypot((ponto[0] - it["lat"]) * 111000, (ponto[1] - it["lng"]) * 111000 * math.cos(math.radians(it["lat"])))
-        if d > 500:
+        if d > 1000:   # a rua geocodificada é o ponto médio dela; abaixo de 1 km não dá para saber que o anúncio está errado
             it["lat"], it["lng"], it["aprox"] = ponto[0], ponto[1], True
             movidos += 1
     salvar(GEOCACHE, cache)
