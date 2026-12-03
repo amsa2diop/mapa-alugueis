@@ -434,6 +434,10 @@ dialog p{font-size:13px;color:var(--ink2)}
 
 <div class="app">
   <aside class="painel" id="painel">
+    <div class="grupo" id="grupoBusca">
+      <h3>Buscar</h3>
+      <input type="search" id="busca" placeholder="rua, bairro, palavra da descrição…" autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--borda,#ccc);border-radius:8px;background:var(--fundo,#fff);color:inherit;font:inherit">
+    </div>
     <div class="grupo" id="grupoPresets">
       <h3>Meus filtros salvos</h3>
       <div class="presets" id="presets"></div>
@@ -929,10 +933,29 @@ const regrasRua = () => entradasRua().filter(r => r.v).map(regraRua);
 const casaRua = (a, r) => a.nome === r.nome && (!r.c || a.cidade === r.c) && (!r.tipo || !a.tipo || a.tipo === r.tipo);
 function ruaOculta(x, regras){ if (!x.endereco || !regras.length) return false; const a = ruaDe(x); return regras.some(r => casaRua(a, r)); }
 
+// busca: sem acento, sem maiúsculas, sem pontuação; todas as palavras precisam aparecer (endereço, bairro, título e descrição inteira)
+const normBusca = s => semAcento(s).replace(/[^a-z0-9]+/g, ' ').trim();
+let consulta = [], TEXTOS = null, textosCarregando = false;
+function carregarTextos(){
+  if (TEXTOS || textosCarregando) return;
+  textosCarregando = true;
+  fetch('busca.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).then(j => { TEXTOS = j; redesenhar(); }).catch(() => { TEXTOS = {}; textosCarregando = false; });
+}
+function casaBusca(x){
+  if (!consulta.length) return true;
+  const t = ' ' + normBusca([x.endereco, x.bairro, x.cidade, x.titulo, x.desc, x.anunciante].join(' ')) + ' ' + ((TEXTOS && TEXTOS[x.id]) || '') + ' ';
+  return consulta.every(p => t.includes(p));
+}
+{ let tb; $('#busca').addEventListener('input', e => {
+  consulta = normBusca(e.target.value).split(' ').filter(Boolean);
+  if (consulta.length) carregarTextos();
+  clearTimeout(tb); tb = setTimeout(redesenhar, 180);
+}); }
 function filtrar(){
   const regras = regrasRua();
   return DADOS.anuncios.filter(x =>
     !ruaOculta(x, regras) &&
+    casaBusca(x) &&
     st.fontes.includes(x.fonte) &&
     (st.neg === 'ambos' || (x.neg || 'aluguel') === st.neg) &&
     (x.neg === 'venda' ? naFaixa('preco', x.preco) && naFaixa('condominio', x.condominio || 0)
@@ -1848,6 +1871,18 @@ function abrirMapaJanela(x){
   if (x.aprox) L.circle([x.lat, x.lng], {radius: margemDe(x), color: COR[x.fonte], weight:1.5, fillOpacity:.08}).addTo(miniMapa);
   L.marker([x.lat, x.lng], {icon: icone(x), interactive:false}).addTo(miniMapa);
 }
+// setas do teclado passam as fotos do anúncio ampliado ou do balão aberto no mapa
+document.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  const el = document.activeElement;
+  if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
+  if ($('#videoTela')) return;
+  const carr = document.querySelector('#ampTela .carr') || document.querySelector('.leaflet-popup .carr');
+  if (!carr || carr.querySelectorAll('.trilho img').length < 2) return;
+  e.preventDefault(); e.stopPropagation();
+  completarFotos(carr); trocarFoto(carr, e.key === 'ArrowLeft' ? -1 : 1);
+}, true);
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('#videoTela')) fecharVideo(); else fecharAmpliado(); });
 function verNoMapa(x){
   if (x.lat == null) return;
@@ -1875,6 +1910,7 @@ function carregarVizinhas(carr, i){
 function irPara(carr, i, animar = true){
   const n = carr.querySelectorAll('.trilho img').length; if (!n) return;
   i = Math.max(0, Math.min(n - 1, i));
+  if (animar && carr.dataset.id && +carr.dataset.i !== i) marcarAberto(carr.dataset.id);   // passar as fotos já conta como visto
   carr.dataset.i = i;
   const t = carr.querySelector('.trilho');
   t.style.transition = animar ? '' : 'none';

@@ -2195,6 +2195,40 @@ def coletar_venda(estado, t, parte):
         dict(Counter(v["fonte"] for v in saida.values())))
     return saida
 
+def corrigir_ruas(itens, limite=150):
+    """A rua escrita no anúncio vale mais que a coordenada da fonte: se o ponto cai a mais de 500 m
+    dessa rua (no OpenStreetMap), o anúncio passa a ficar na rua, como localização aproximada."""
+    import math
+    cache = carregar(GEOCACHE, {})
+    novas = movidos = 0
+    for it in itens:
+        rua = (it.get("endereco") or "").strip()
+        if not rua or it.get("lat") is None or it.get("aprox") or not it.get("bairro"):
+            continue
+        nome = re.sub(r"[,;-]\s*\d.*$", "", rua).strip()
+        if len(nome) < 6:
+            continue
+        ponto = None
+        for onde in (rua, nome):
+            chave = f"{sem_acento(onde + ', ' + it['bairro'])}|{sem_acento(it.get('cidade'))}"
+            if chave not in cache:
+                if novas >= limite:
+                    break
+                novas += 1
+                geocodificar(f"{onde}, {it['bairro']}", it.get("cidade") or "Rio de Janeiro", cache)
+            ponto = cache.get(chave)
+            if ponto:
+                break
+        centro = geocodificar(it["bairro"], it.get("cidade") or "Rio de Janeiro", cache)
+        if not ponto or not centro or abs(ponto[0] - centro[0]) > 0.03 or abs(ponto[1] - centro[1]) > 0.03:
+            continue   # a rua não foi achada perto do bairro: não mexe
+        d = math.hypot((ponto[0] - it["lat"]) * 111000, (ponto[1] - it["lng"]) * 111000 * math.cos(math.radians(it["lat"])))
+        if d > 500:
+            it["lat"], it["lng"], it["aprox"] = ponto[0], ponto[1], True
+            movidos += 1
+    salvar(GEOCACHE, cache)
+    log(f"Ruas conferidas: {movidos} anúncios movidos para a rua do anúncio ({novas} buscas novas)")
+
 def gerar_site(estado, meta):
     t = agora()
     lim_olx = t - timedelta(hours=OLX_VALIDADE_HORAS)
@@ -2214,6 +2248,10 @@ def gerar_site(estado, meta):
     except Exception as e:
         log("Re-anúncios: falhou:", repr(e)[:150])
     lista = agrupar_repetidos(lista)
+    try:
+        corrigir_ruas(lista)
+    except Exception as e:
+        log("Ruas: falhou:", repr(e)[:150])
     campos = ["id", "fonte", "url", "lat", "lng", "aprox", "aluguel", "condominio", "iptu", "total", "area",
               "quartos", "banheiros", "vagas", "bairro", "cidade", "endereco", "fotos", "titulo", "primeiro",
               "criado", "inicial", "total_anterior", "mobiliado", "anunciante", "tambem", "tipo", "video", "antes", "tel", "zap",
@@ -2225,6 +2263,10 @@ def gerar_site(estado, meta):
     det_dir.mkdir(parents=True, exist_ok=True)
     pedacos = {}
     enxuto = []
+    busca = {}   # id -> texto inteiro (sem acento) para o campo de busca da página
+    def texto_busca(v):
+        t = " ".join(str(v.get(k) or "") for k in ("endereco", "bairro", "cidade", "titulo", "anunciante")) + " " + (v.get("descricao") or "")[:4000]
+        return re.sub(r"[^a-z0-9]+", " ", sem_acento(t).lower()).strip()
     for v in lista:
         e = {k: v[k] for k in campos if v.get(k) not in (None, "", False, [])}
         fotos, desc = v.get("fotos") or [], re.sub(r"\s+\n", "\n", (v.get("descricao") or "")).strip()
@@ -2245,6 +2287,7 @@ def gerar_site(estado, meta):
             n = int(hashlib.md5(v["id"].encode()).hexdigest(), 16) % 64
             pedacos.setdefault(n, {})[v["id"]] = extra
         enxuto.append(e)
+        busca[v["id"]] = texto_busca(v)
     for n, conteudo in pedacos.items():
         (det_dir / f"{n}.json").write_text(json.dumps(conteudo, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"Repetidos entre sites juntados: {sum(len(v.get('tambem', [])) for v in lista)}")
@@ -2259,6 +2302,10 @@ def gerar_site(estado, meta):
             if v.get("bairro") and sem_acento(v["bairro"]) not in BAIRROS_PERIM: continue
         elif not no_perimetro(v["lat"], v["lng"], perim, margem_de(v)): continue
         brutos_v.append(dict(v))
+    try:
+        corrigir_ruas(brutos_v, 60)
+    except Exception as e:
+        log("Ruas (venda): falhou:", repr(e)[:150])
     n_antes = len(brutos_v)
     # como no aluguel: o arquivo principal leva 4 fotos e o começo da descrição; o resto fica em detv/<n>.json
     # (pasta própria e 256 pedaços, porque a venda tem muito mais anúncios; até FOTOS_VENDA fotos por anúncio)
@@ -2283,6 +2330,7 @@ def gerar_site(estado, meta):
             n = int(hashlib.md5(v["id"].encode()).hexdigest(), 16) % 256
             pedacos_v.setdefault(n, {})[v["id"]] = extra
         venda.append(e)
+        busca[v["id"]] = texto_busca(v)
     detv = SITE / "detv"
     shutil.rmtree(detv, ignore_errors=True)
     detv.mkdir(parents=True, exist_ok=True)
@@ -2292,6 +2340,7 @@ def gerar_site(estado, meta):
     (SITE / "venda.json").write_text(json.dumps({"gerado": iso(t), "anuncios": venda}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"Venda no site: {len(venda)}")
     SITE.mkdir(exist_ok=True)
+    (SITE / "busca.json").write_text(json.dumps(busca, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     payload = {"gerado": iso(t), "perimetro_t": PERIM_T, "filtros": {"total_max": TOTAL_MAX, "area_min": AREA_MIN},
                "margens": {"exato": MARGEM_EXATO, "aprox": MARGEM_APROX, "padrao": MARGEM_APROX_PADRAO},
                "fontes": meta.get("fontes", {}), "anuncios": enxuto, "bancarios": meta.get("bancarios") or []}
