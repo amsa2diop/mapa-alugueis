@@ -481,7 +481,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     </div>
     <div class="grupo">
       <h3>Anunciado</h3>
-      <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button></div>
+      <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button><button data-v="-720">+ de 30 dias</button></div>
     </div>
     <div class="grupo">
       <h3>Mostrar</h3>
@@ -530,7 +530,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <div class="cab-lista">
         <div class="meta num" id="contLista"></div>
         <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
-        <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button></div>
+        <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button><button data-v="-720">+ de 30 dias</button></div>
         <div class="chips" id="fEndereco" title="Sem endereço: o bairro é do seu perímetro, mas o site não informou o local exato">
           <button data-v="todos">Todos</button><button data-v="com">Com endereço</button><button data-v="sem">Sem endereço<span class="num" id="endSemN"></span></button>
         </div>
@@ -576,6 +576,10 @@ const dataAnuncio = x => x.criado || x.primeiro;
 const desdeDe = x => x.desde || dataAnuncio(x);
 const antigo = x => !!(x.inicial || x.velho);
 const ehNovo = (x, h = 24) => !antigo(x) && horas(desdeDe(x)) <= h;
+// data do anúncio desconhecida (veio na primeira carga do site, sem data de publicação): no filtro de datas vale como recente
+const semData = x => !x.criado && !x.desde && antigo(x);
+// h > 0: anunciado há até h horas (ou sem data); h < 0: anunciado há mais de |h| horas (só com data conhecida)
+const naData = (x, h) => h > 0 ? (semData(x) || horas(desdeDe(x)) <= h) : (!semData(x) && horas(desdeDe(x)) > -h);
 function quando(iso){
   const h = horas(iso);
   if (h < 1) return 'há ' + Math.max(1, Math.round(h * 60)) + ' min';
@@ -965,7 +969,7 @@ function filtrar(){
     (!x.area || naFaixa('area', x.area)) &&            // sem metragem informada: fica
     (st.tipo === 'todos' || (x.tipo || 'Apartamento') === st.tipo) &&
     (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
-    (!st.novo || ehNovo(x, st.novo)) &&
+    (!st.novo || naData(x, st.novo)) &&
     (!st.soFav || fav(x)) &&
     (st.visao === 'todos' || (st.visao === 'sim') === aberto(x)) &&   // vistos = já abertos pela pessoa
     (x.fonte !== 'Imobiliárias' || !st.agOff.includes(x.anunciante)) &&
@@ -1628,23 +1632,23 @@ const SITES_MANUAIS = [
     {nome:'OLX · São Domingos', nota:'Idem.', links:[['Comprar', OLX_URL('venda', 'niteroi/sao-domingos')], ['Alugar', OLX_URL('aluguel', 'niteroi/sao-domingos')]]},
     {nome:'Imovelweb · Ingá', nota:'Quase sempre bloqueia a coleta. Já abre com 2+ quartos e o valor; metragem e condomínio ficam para a página.', links:[['Comprar', IW_URL('venda', 'inga-niteroi')], ['Alugar', IW_URL('aluguel', 'inga-niteroi')]]},
     {nome:'Imovelweb · São Domingos', nota:'Idem.', links:[['Comprar', IW_URL('venda', 'sao-domingos-niteroi')], ['Alugar', IW_URL('aluguel', 'sao-domingos-niteroi')]]},
-    {nome:'Self Spin', nota:'Maior administradora de Niterói. A coleta lê o aluguel inteiro do site; o site não tem venda.', links:[['Alugar · Niterói', 'https://www.selfspin.com.br/imoveis/para-alugar/niteroi-rj']]},
-    {nome:'Spin Imóveis', nota:'Venda em Niterói. O robots.txt do site barra os robôs, então a coleta não lê; a venda deles chega pelos portais.', links:[['Comprar · Niterói', 'https://www.spinimoveis.com/imoveis/a-venda/niteroi'], ['Alugar · Niterói', 'https://www.spinimoveis.com/imoveis/para-alugar/niteroi'], ['Prime Niterói no ZAP', 'https://www.zapimoveis.com.br/imobiliaria/891263/']]},
+    {nome:'Self Spin', nota:'Maior administradora de Niterói. A coleta lê o aluguel inteiro do site; o site não tem venda. Já abre com apartamento, 2+ quartos, 65 m²+ e aluguel até 3.000 (o site não filtra condomínio nem ordena por mais recentes).', links:[['Alugar · Niterói', 'https://www.selfspin.com.br/imoveis/para-alugar/apartamento/niteroi-rj?precolocacao=0--3000&area=65--10000000&dormitorios=2']]},
+    {nome:'Spin Imóveis', nota:'Só venda. O robots.txt do site barra os robôs, então a coleta não lê. Já abre com 2+ quartos e até 400 mil; metragem e condomínio ficam para a página.', links:[['Comprar · Niterói', 'https://www.spinimoveis.com/imoveis/a-venda/niteroi?quartos=2+&preco-de-venda=0~400000']]},
     {nome:'Lessa Imóveis', nota:'Já entra na coleta (venda, cerca de 90 anúncios); vale conferir direto. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://www.lessaimoveis.com.br/']]},
     {nome:'Paiva Soluções', nota:'Fora da coleta. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://paivasolucoesimobiliarias.com.br/']]},
-    {nome:'Attria', nota:'O site recusa a coleta automática (HTTP 403). Edifício dos Bancários e vendas no Ingá.', links:[['Edifício dos Bancários', 'https://www.attria.com.br/condominio/ed-bancarios-inga-niteroi-rj'], ['Venda no Ingá', 'https://www.attria.com.br/venda/rj/niteroi/inga'], ['Venda na Tijuca', 'https://www.attria.com.br/venda/rj/rio-de-janeiro/tijuca']]},
+    {nome:'Attria', nota:'O site recusa a coleta automática (HTTP 403). Os links já abrem com 2+ quartos e o valor (venda até 400 mil, aluguel até 3.000); o site não filtra metragem aqui.', links:[['Comprar · Ingá', 'https://www.attria.com.br/venda/rj/niteroi/inga?preco_max_venda=400000&quartos=2'], ['Alugar · Ingá', 'https://www.attria.com.br/aluguel/rj/niteroi/inga?preco_max_aluguel=3000&quartos=2'], ['Comprar · São Domingos', 'https://www.attria.com.br/venda/rj/niteroi/sao-domingos?preco_max_venda=400000&quartos=2'], ['Alugar · São Domingos', 'https://www.attria.com.br/aluguel/rj/niteroi/sao-domingos?preco_max_aluguel=3000&quartos=2'], ['Comprar · Tijuca', 'https://www.attria.com.br/venda/rj/rio-de-janeiro/tijuca?preco_max_venda=400000&quartos=2'], ['Alugar · Tijuca', 'https://www.attria.com.br/aluguel/rj/rio-de-janeiro/tijuca?preco_max_aluguel=3000&quartos=2'], ['Edifício dos Bancários', 'https://www.attria.com.br/condominio/ed-bancarios-inga-niteroi-rj']]},
   ]},
   {titulo:'Tijuca — portais com cobertura só parcial', nota:'A coleta lê uma parte; vale conferir direto.', itens:[
     {nome:'OLX · Tijuca', nota:'Bloqueia a coleta com frequência e muitos anúncios chegam sem a rua.', links:[['Comprar', OLX_URL('venda', 'rio-de-janeiro/tijuca')], ['Alugar', OLX_URL('aluguel', 'rio-de-janeiro/tijuca')]]},
     {nome:'Imovelweb · Tijuca', nota:'Quase sempre bloqueia a coleta. Já abre com 2+ quartos e o valor; metragem e condomínio ficam para a página.', links:[['Comprar', IW_URL('venda', 'tijuca-rio-de-janeiro')], ['Alugar', IW_URL('aluguel', 'tijuca-rio-de-janeiro')]]},
   ]},
-  {titulo:'Fora da coleta — sem filtro pronto', nota:'Abrem a busca do próprio site; aplique o filtro base lá.', itens:[
-    {nome:'CEMA Imobiliária', nota:'Forte em aluguel na Zona Sul. O site não permite leitura automática.', links:[['Abrir site', 'https://www.cemaimobiliaria.com.br/']]},
-    {nome:'MaisVeloz Imóveis', nota:'Muitos anúncios em Laranjeiras. A leitura do catálogo deu erro.', links:[['Comprar e alugar', 'https://maisvelozimoveis.com.br/']]},
+  {titulo:'Fora da coleta', nota:'Quando o site aceita, o link já abre filtrado (a nota de cada um diz o que vai no link). Os demais abrem o site: o filtro é feito na página.', itens:[
+    {nome:'CEMA Imobiliária', nota:'Forte em aluguel na Zona Sul. O site não permite leitura automática. Os links já abrem com apartamento, até o valor e 65 m²+; o site não filtra por bairro no link, então use a busca por localização e ordene por mais recentes.', links:[['Comprar', 'https://www.cemaimobiliaria.com.br/imoveis/venda/apartamento/de-0-a-400000-reais/de-65-a-100000-m2'], ['Alugar', 'https://www.cemaimobiliaria.com.br/imoveis/aluguel/apartamento/de-0-a-3000-reais/de-65-a-100000-m2']]},
+    {nome:'MaisVeloz Imóveis', nota:'Muitos anúncios em Laranjeiras. A leitura do catálogo deu erro. Os links abrem na Tijuca, apartamento, até o valor, mais recentes; quartos e metragem ficam para o filtro do site (não vão no link).', links:[['Comprar · Tijuca', 'https://maisvelozimoveis.com.br/?neighborhood=Tijuca&transactionType=sale&type=apartment&maxPrice=400000'], ['Alugar · Tijuca', 'https://maisvelozimoveis.com.br/?neighborhood=Tijuca&transactionType=rent&type=apartment&maxPrice=3000']]},
     {nome:'APSA', nota:'Administradora forte em aluguel na Tijuca e na Zona Sul. A busca roda num serviço interno que exige credencial; a coleta não usa.', links:[['Alugar', 'https://apsa.com.br/aluguel/']]},
     {nome:'Privilégio Imóveis', nota:'Tijuca e Zona Sul. Os dados só aparecem para quem navega no site.', links:[['Abrir site', 'https://privilegioimoveis.com.br/']]},
-    {nome:'Lopes Enjoy', nota:'Zona Sul e Tijuca. O site não permite leitura automática.', links:[['Imóveis', 'https://enjoyimoveis.com.br/imoveis']]},
-    {nome:'Miguez Imobiliária', nota:'Tijuca. O site não permite leitura automática.', links:[['Abrir site', 'https://www.miguezimobiliaria.com.br/']]},
+    {nome:'Lopes Enjoy', nota:'Zona Sul e Tijuca. O site não permite leitura automática. Os links já abrem com Tijuca, apartamento, 2+ quartos, 65 m²+, valor e mais recentes.', links:[['Comprar · Tijuca', 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=Tijuca&operacao=compra&precoMax=400000'], ['Alugar · Tijuca', 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=Tijuca&operacao=aluguel&precoMax=3000']]},
+    {nome:'Miguez Imobiliária', nota:'Tijuca. O site não permite leitura automática. Os links já abrem com Tijuca, apartamento, 2+ quartos, 65 m²+ e valor.', links:[['Comprar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=400000&FINALIDADE[]=sale'], ['Alugar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=3000&FINALIDADE[]=rent']]},
     {nome:'Coutinho Imóveis', nota:'O site não permite leitura automática.', links:[['Abrir site', 'https://www.coutinhoimoveis.com.br/']]},
     {nome:'Real Up', nota:'Zona Sul. O site não permite leitura automática.', links:[['Abrir site', 'https://realup.com.br/']]},
   ]},
@@ -2099,7 +2103,7 @@ function resumo(d){
   if (d.quartos) P('#fQuartos', d.quartos + '+ quartos');
   if (d.banheiros) P('#fBanheiros', d.banheiros + '+ banheiros');
   if (d.vagas) P('#fVagas', d.vagas + '+ vaga' + (d.vagas > 1 ? 's' : ''));
-  if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias'})[d.novo]);
+  if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias', '-720':'há mais de 30 dias'})[d.novo]);
   if (d.soFav) P('.painel .mostrar', 'Só favoritos');
   const vis = d.visao || (d.soNovos ? 'nao' : 'todos');
   if (vis !== 'todos') P('.painel .mostrar', vis === 'nao' ? 'Só não vistos' : 'Só vistos');
