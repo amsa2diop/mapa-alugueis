@@ -1476,6 +1476,300 @@ def atualizar_midas(guardado, tudo=False, so=None):
         log(f"Midas: {nome}: {lidas} páginas lidas, {sum(1 for g in do_site if g.get('it'))} imóveis, {sum(1 for g in do_site if not g.get('t'))} na fila")
     return falhas
 
+# ---------------- Outras imobiliárias lidas no PC (CEMA, Lopes Enjoy, Miguez, MaisVeloz, Paiva) ----------------
+# robots.txt conferido em 05/12/2026: os cinco liberam o que é lido aqui (busca por bairro e página do imóvel).
+# Ficam de fora: Real Up e Spin (o robots.txt barra qualquer robô) e Privilégio (o preço só vem por /api/, fechado a robôs).
+#  - CEMA: a busca de cada bairro já traz os anúncios ativos com todos os dados (preço, condomínio, IPTU, coordenadas);
+#  - Lopes Enjoy: mapa do site (com data de alteração) e página de cada imóvel;
+#  - Miguez: a busca de cada bairro mostra 18 por vez; é dividida por faixa de preço até cada faixa caber numa página;
+#  - MaisVeloz: só venda (as páginas de bairro são de venda; o aluguel só sai pela busca feita no navegador);
+#    a rua vem da página do imóvel, lida uma vez;
+#  - Paiva Soluções (Niterói): mapa do site e página de cada imóvel.
+PC_SITES = {"CEMA": "https://www.cemaimobiliaria.com.br", "Lopes Enjoy": "https://enjoyimoveis.com.br",
+            "Miguez": "https://miguezimobiliaria.com.br", "MaisVeloz": "https://maisvelozimoveis.com.br",
+            "Paiva Soluções": "https://paivasolucoesimobiliarias.com.br"}
+PC_ALUGUEL_MAX = 15000
+
+def _pausa():
+    time.sleep(random.uniform(0.4, 0.8))
+
+def _bairro_rio(nome):
+    """Nome do bairro com acento, se for um dos bairros do Rio que a busca cobre."""
+    s = sem_acento(nome).replace("-", " ")
+    return next((v for k, v in NOMES_BAIRRO.items() if k.replace("-", " ") == s), None)
+
+def _bairro_niteroi(nome):
+    s = sem_acento(nome).replace("-", " ")
+    return next((v for k, v in NOMES_NITEROI.items() if k.replace("-", " ") == s or sem_acento(v) == s), None)
+
+def _pc_lista(guardado, nome, achados):
+    """Fontes lidas pela busca: o que a busca mostrou substitui o que havia; o que sumiu sai."""
+    t = iso(agora())
+    for u in [u for u, g in guardado.items() if g.get("site") == nome and u not in achados]:
+        del guardado[u]
+    for u, it in achados.items():
+        g = guardado.get(u) or {}
+        guardado[u] = {"site": nome, "t": t, "it": it, "p": 1, "d": g.get("d") or t}
+
+def cema_ler():
+    base = PC_SITES["CEMA"]
+    achados = {}
+    for slug, bairro in NOMES_BAIRRO.items():
+        p = 1
+        while True:
+            try:
+                h = _get_pc(f"{base}/imoveis/rj/rio-de-janeiro/{slug}" + (f"?page={p}" if p > 1 else ""))
+            except urllib.error.HTTPError as e:
+                if e.code == 404: break   # bairro sem página no site
+                raise
+            i = h.find("InstantSearchInitialResults")
+            d, _ = json.JSONDecoder().raw_decode(h, h.find("{", i))
+            r = d["properties"]["results"][0]
+            for x in r["hits"]:
+                if _bairro_rio(x.get("location_neighborhood") or "") != bairro or x.get("stage") not in (None, "active"):
+                    continue
+                tipo = tipo_imovel(x.get("property_type"))
+                preco = num(x.get("price"))
+                if not tipo or not preco or x.get("priceVisibility") not in (None, "public"):
+                    continue
+                venda = x.get("listing_type") == "sale"
+                cod = x.get("listingCode") or x.get("id")
+                url = f"{base}/imovel/x/{cod}"   # o site redireciona para o endereço completo
+                it = _item_rio("CEMA", cod, url, venda, preco, tipo=tipo, bairro=bairro, endereco=x.get("street") or "",
+                               condominio=num(x.get("condoFee")), iptu=round(num(x.get("propertyTax"))),
+                               area=num(x.get("property_area_total")), quartos=int(num(x.get("property_bedrooms"))),
+                               banheiros=int(num(x.get("property_bathrooms"))), vagas=int(num(x.get("property_parking_spots"))),
+                               fotos=(x.get("imageUrls") or [])[:MAX_FOTOS], titulo=(x.get("title") or "").strip(),
+                               descricao=(x.get("description") or "").strip())
+                c = x.get("coordinates") or []
+                if len(c) == 2:
+                    it["lat"], it["lng"] = float(c[0]), float(c[1])
+                achados[url] = it
+            if p >= r.get("nbPages", 1) or not r["hits"]:
+                break
+            p += 1
+            _pausa()
+        _pausa()
+    return achados
+
+def enjoy_item(h, url):
+    import html
+    L = _linhas(h)
+    k = next((i for i, l in enumerate(L) if l == "Detalhes do imóvel"), None)
+    if k is None:
+        return None
+    F = L[k:k + 80]
+    fin = _depois(F, "Finalidade")
+    tipo = tipo_imovel(_depois(F, "Tipo"))
+    bairro = _bairro_rio(_depois(F, "Bairro"))
+    if not tipo or not bairro or sem_acento(_depois(F, "Cidade")) != "rio de janeiro":
+        return None
+    venda = fin.lower().startswith("venda")
+    i0 = next((i for i, l in enumerate(L[:k]) if l in ("À venda", "Para alugar", "Aluguel", "Locação")), None)
+    preco = next((_brl(l) for l in L[i0:k] if l.startswith("R$")), 0.0) if i0 is not None else 0.0
+    if not preco:
+        return None
+    ld = next((g for g in _ld(h) if g.get("@type") == "RealEstateListing"), {})
+    m2 = lambda s: num(re.sub(r"[^\d,]", "", s).replace(",", ".")) if s else 0.0
+    geo = re.search(r'"latitude":\s*(-2[23]\.\d+)\s*,\s*"longitude":\s*(-4[23]\.\d+)', h)
+    cod = url.rsplit("-", 1)[-1]
+    it = _item_rio("Lopes Enjoy", cod, url, venda, preco, tipo=tipo, bairro=bairro,
+                   condominio=_brl(_depois(F, "Condomínio")), iptu=round(_brl(_depois(F, "IPTU/mês"))),
+                   area=m2(_depois(F, "Área útil")) or m2(_depois(F, "Área total")),
+                   quartos=int(num(_depois(F, "Quartos"))), banheiros=int(num(_depois(F, "Banheiros"))),
+                   vagas=int(num(_depois(F, "Vagas"))), fotos=(ld.get("image") or [])[:MAX_FOTOS],
+                   titulo=html.unescape(ld.get("name") or ""), descricao=html.unescape(ld.get("description") or ""))
+    if geo:
+        it["lat"], it["lng"] = float(geo.group(1)), float(geo.group(2))
+    return it
+
+def paiva_item(h, url):
+    import html
+    L = _linhas(h)
+    i0 = neg = None
+    for i, l in enumerate(L[:-1]):   # "R$ 390.000,00" "/VENDA" (ou "/" "VENDA")
+        m = re.fullmatch(r"/\s*(VENDA|ALUGUEL|LOCAÇÃO)", (L[i + 1] + (L[i + 2] if L[i + 1] == "/" and i + 2 < len(L) else "")).upper())
+        if re.fullmatch(r"R\$ [\d.,]+", l) and m:
+            i0, neg = i, m.group(1); break
+    if i0 is None or not _brl(L[i0]):
+        return None
+    preco, venda = _brl(L[i0]), neg == "VENDA"
+    cidade = bairro = None
+    for l in L[:i0]:   # "Ed. dos Bancários - Ingá - Niterói/RJ"
+        m = re.search(r"([^-]+) - (Niterói|Rio de Janeiro)/RJ$", l)
+        if m:
+            b = _bairro_niteroi(m.group(1)) if m.group(2) == "Niterói" else _bairro_rio(m.group(1))
+            if b: cidade, bairro = m.group(2), b; break
+    titulo_pag = re.search(r"<title>([^<]*)", h)
+    tipo = tipo_imovel(re.sub(r"/imovel/([a-z]+).*", r"\1", url.split(".br", 1)[-1]) + " " + (titulo_pag.group(1) if titulo_pag else ""))
+    if not bairro or not tipo:
+        return None
+    rua = ""
+    k = next((i for i, l in enumerate(L) if l == "Localização"), None)
+    if k is not None and k + 1 < len(L):
+        rua = re.split(r",| - ", L[k + 1])[0].strip()
+    taxas = next((i for i, l in enumerate(L) if l == "Taxas"), len(L))
+    T = L[taxas:taxas + 12]
+    area = next((num(re.sub(r"[^\d,]", "", L[i + 1]).replace(",", ".")) for i, l in enumerate(L[:i0 + 40]) if l.startswith("Área") and i + 1 < len(L) and "m²" in L[i + 1]), 0.0)
+    ld = next((g for g in _ld(h) if g.get("@type") == "RealEstateListing"), {})
+    cod = url.rstrip("/").rsplit("/", 1)[-1]
+    return _item_rio("Paiva Soluções", cod, url, venda, preco, tipo=tipo, bairro=bairro, cidade=cidade, endereco=rua,
+                     condominio=_brl(_depois(T, "Condomínio")), iptu=round(_brl(_depois(T, "IPTU Mensal"))), area=area,
+                     quartos=_conta(L, "Dormitório"), banheiros=_conta(L, "Banheiro"), vagas=_conta(L, "Vaga"),
+                     fotos=(ld.get("image") or [])[:MAX_FOTOS], titulo=html.unescape(ld.get("name") or ""),
+                     descricao=html.unescape(ld.get("description") or ""))
+
+def miguez_cartoes(h):
+    """Cartões de uma página de busca da Miguez: (total da busca, {url: item})."""
+    import html
+    tot = re.search(r"Foram encontrados.{0,120}?(\d+)", re.sub(r"<[^>]+>", " ", h), re.S)
+    itens = {}
+    for c in re.split(r'<div[^>]+class="[^"]*\bLI_Imovel\b', h)[1:]:
+        url = re.search(r'href="(https://miguezimobiliaria\.com\.br/[a-z0-9-]+)"', c)
+        if not url:
+            continue
+        foto = re.search(r'<img[^>]+src="(https://img\.apresenta\.me/[^"]+)"', c)
+        L = _linhas(c)
+        def antes(rot):   # "R$" "210.000" "Valor de Venda"
+            for i in range(2, len(L)):
+                if L[i] == rot and L[i - 2] == "R$": return _brl(L[i - 1])
+            return 0.0
+        venda = antes("Valor de Venda")
+        aluguel = antes("Preço de Aluguel (Mensal)") or antes("Valor de Locação") or antes("Valor de Aluguel")
+        cep = next((i for i, l in enumerate(L) if l.startswith("CEP:")), None)
+        if cep is None or not (venda or aluguel):
+            continue
+        partes = [l for l in L[cep + 1:cep + 16] if l != ","]
+        if len(partes) > 2 and partes[1] == "N°:": del partes[1:3]   # "Rua Aguiar" "N°:" "43"
+        rua, bairro_l, cidade = (partes + ["", "", ""])[:3]
+        bairro = _bairro_rio(bairro_l)
+        tipo = tipo_imovel(next((L[i + 1] for i, l in enumerate(L[:-1]) if l == "»"), ""))
+        if not bairro or not tipo or sem_acento(cidade) != "rio de janeiro":
+            continue
+        def antes_de(rot):   # "2" "Dormitório(s)"
+            for i in range(1, len(L)):
+                if L[i].startswith(rot) and re.fullmatch(r"\d+", L[i - 1]): return int(L[i - 1])
+            return 0
+        area = next((num(re.sub(r"[^\d,]", "", L[i + 1]).replace(",", ".")) for i, l in enumerate(L[:-1]) if l in ("Útil:", "Privativa:")), 0.0) \
+            or next((num(re.sub(r"[^\d,]", "", L[i + 1]).replace(",", ".")) for i, l in enumerate(L[:-1]) if l == "Total:"), 0.0)
+        wz = next((i for i, l in enumerate(L) if l == "Conversar por WhatsApp"), None)
+        titulo = L[wz + 1] if wz is not None and wz + 1 < len(L) else ""
+        u = url.group(1)
+        it = _item_rio("Miguez", u.rsplit("/", 1)[-1], u, bool(venda), venda or aluguel, tipo=tipo, bairro=bairro,
+                       endereco=rua, condominio=antes("Condomínio"), iptu=round(antes("IPTU")), area=area,
+                       quartos=antes_de("Dormitório"), banheiros=antes_de("Banheiro"), vagas=antes_de("Vaga"),
+                       fotos=[foto.group(1)] if foto else [], titulo=html.unescape(titulo))
+        itens[u] = it
+    return (int(tot.group(1)) if tot else len(itens)), itens
+
+def miguez_ler():
+    base = PC_SITES["Miguez"]
+    locs = re.findall(r"<loc>\s*(.*?)\s*</loc>", _get_pc(base + "/sitemap/locations.xml"))
+    buscas = sorted({(m.group(1), m.group(2)) for m in (re.search(r"/imoveis/(venda|aluguel)/[a-z-]+/rio-de-janeiro/bairro-([a-z-]+)$", u) for u in locs)
+                     if m and m.group(2) in NOMES_BAIRRO})   # só bairros que o site conhece (bairro desconhecido = busca sem filtro)
+    achados = {}
+    def faixa(neg, slug, a, b):
+        _pausa()
+        n, itens = miguez_cartoes(_get_pc(f"{base}/imoveis/{neg}/rio-de-janeiro/bairro-{slug}?valor[MIN]={a}&valor[MAX]={b}&order=valor_menor"))
+        if n > len(itens) and n > 18 and b - a > 1000:   # não coube numa página: divide a faixa
+            m = (a + b) // 2
+            faixa(neg, slug, a, m); faixa(neg, slug, m + 1, b)
+        else:
+            achados.update(itens)
+    for neg, slug in buscas:
+        faixa(neg, slug, 0, VENDA_MAX if neg == "venda" else PC_ALUGUEL_MAX)
+    return achados
+
+def maisveloz_ler(guardado):
+    base = PC_SITES["MaisVeloz"]
+    achados = {}
+    velho = {u: g.get("it") for u, g in guardado.items() if g.get("site") == "MaisVeloz" and g.get("it")}
+    for slug, bairro in NOMES_BAIRRO.items():
+        p = 1
+        while True:
+            h = _get_pc(f"{base}/imoveis/regioes/rj/rio-de-janeiro/{slug}" + (f"?page={p}" if p > 1 else ""))
+            cards = re.split(r'<a[^>]+href="/property/', h)[1:]
+            for c in cards:
+                cod = re.match(r"([A-Z0-9]+)", c).group(1)
+                L = _linhas("<x>" + c.split("</a>", 1)[0])
+                tq = next((l for l in L if re.search(r"quartos?|m²", l)), "")
+                preco = next((_brl(l) for l in L if l.startswith("R$")), 0.0)
+                tipo = tipo_imovel(next((l.split(" em ")[0] for l in L if " em " in l), ""))
+                if not preco or not tipo or preco > VENDA_MAX or not any(_bairro_rio(l.split(",")[0]) == bairro for l in L):
+                    continue
+                q = re.search(r"(\d+) quartos?", tq); a = re.search(r"([\d.,]+) m²", tq)
+                url = f"{base}/property/{cod}"
+                old = velho.get(url) or {}
+                if not old.get("descricao") and not old.get("sem_det"):
+                    try:   # rua, texto e foto: a página do imóvel, lida uma vez
+                        _pausa()
+                        d = _get_pc(url)
+                        desc = re.search(r'name="description" content="([^"]*)"', d)
+                        foto = re.search(r'og:image" content="([^"]+)"', d)
+                        import html
+                        txt = html.unescape(desc.group(1)) if desc else ""
+                        partes = txt.split("•", 1)[-1].strip().split(". ", 1)
+                        old = {"endereco": partes[0].split(",")[0].strip() if partes else "", "descricao": partes[1] if len(partes) > 1 else txt,
+                               "fotos": [foto.group(1)] if foto else [], "sem_det": not txt}
+                    except Exception:
+                        old = {}
+                it = _item_rio("MaisVeloz", cod, url, True, preco, tipo=tipo, bairro=bairro, endereco=old.get("endereco", ""),
+                               area=num((a.group(1) if a else "0").replace(".", "").replace(",", ".")), quartos=int(q.group(1)) if q else 0,
+                               fotos=old.get("fotos", []), descricao=old.get("descricao", ""), titulo=f"{tipo} em {bairro}")
+                if old.get("sem_det"): it["sem_det"] = True
+                achados[url] = it
+            prox = re.search(r'href="/imoveis/regioes/rj/rio-de-janeiro/%s\?page=%d"' % (slug, p + 1), h)
+            if not cards or not prox:
+                break
+            p += 1
+            _pausa()
+        _pausa()
+    return achados
+
+def atualizar_pc_outras(guardado, tudo=False, so=None):
+    """Roda no PC junto com o Midas. Devolve os sites que falharam (o que já havia deles fica como estava)."""
+    falhas = []
+    def por_busca(nome, ler):
+        try:
+            achados = ler()
+            if not achados:
+                raise RuntimeError("busca vazia")
+            _pc_lista(guardado, nome, achados)
+            log(f"{nome}: {len(achados)} imóveis")
+        except Exception as e:
+            falhas.append(nome); log(f"{nome}: falhou {repr(e)[:150]}")
+    def por_pagina(nome, sitemap, filtro, parser):
+        try:
+            xml = _get_pc(sitemap)
+            urls = {}
+            for loc, mod in re.findall(r"<loc>\s*([^<]*)\s*</loc>\s*(?:<lastmod>\s*([^<]*)\s*</lastmod>)?", xml):
+                if not filtro(loc): continue
+                urls[loc] = 1
+                g = guardado.get(loc)
+                if g and g.get("t") and mod and mod[:19] > g["t"][:19]:
+                    g["t"] = ""
+            _, novo, lidas, erro = _ler_site_rio(nome, urls, parser, guardado, tudo, True, get=_get_pc, rever_h=24 * 7)
+            for u in [u for u, g in guardado.items() if g.get("site") == nome and u not in urls]:
+                del guardado[u]
+            guardado.update(novo)
+            if erro: falhas.append(nome)
+            do_site = [g for g in guardado.values() if g["site"] == nome]
+            log(f"{nome}: {lidas} páginas lidas, {sum(1 for g in do_site if g.get('it'))} imóveis, {sum(1 for g in do_site if not g.get('t'))} na fila")
+        except Exception as e:
+            falhas.append(nome); log(f"{nome}: falhou {repr(e)[:150]}")
+    bairros_re = "|".join(NOMES_BAIRRO)
+    quer = lambda n: not so or n in so
+    if quer("CEMA"): por_busca("CEMA", cema_ler)
+    if quer("Miguez"): por_busca("Miguez", miguez_ler)
+    if quer("MaisVeloz"): por_busca("MaisVeloz", lambda: maisveloz_ler(guardado))
+    if quer("Lopes Enjoy"):
+        por_pagina("Lopes Enjoy", PC_SITES["Lopes Enjoy"] + "/sitemap.xml",
+                   lambda u: re.search(r"/imoveis/(venda|locacao|aluguel)-(apartamento|cobertura|casa|kitnet|studio|loft|flat)[a-z-]*?-(%s)-" % bairros_re, u)
+                   and "barra-da-tijuca" not in u, enjoy_item)
+    if quer("Paiva Soluções"):
+        por_pagina("Paiva Soluções", PC_SITES["Paiva Soluções"] + "/sitemap.xml", lambda u: "/imovel/" in u, paiva_item)
+    return falhas
+
 def itens_imob_rio(venda):
     """Anúncios guardados (aluguel ou venda), com a localização preenchida."""
     cache = carregar(GEOCACHE, {})
@@ -1530,7 +1824,7 @@ def venda_imob_rio():
 def atualizar_venda_imob_rio(t):
     """Leva a venda dessas imobiliárias para o arquivo de venda assim que é lida (sem esperar a parte da vez)."""
     venda = {k: v for k, v in carregar(VENDA, {}).items() if isinstance(v, dict)}
-    nomes = set(SITES_RIO) | {"Attria"} | set(MIDAS_SITES)
+    nomes = set(SITES_RIO) | {"Attria"} | set(MIDAS_SITES) | set(PC_SITES)
     antigos = {k: v for k, v in venda.items() if v.get("fonte") == "Imobiliárias" and v.get("anunciante") in nomes}
     for k in antigos:
         del venda[k]
@@ -2367,6 +2661,12 @@ for _n, _u in MIDAS_SITES.items():
     _k = re.sub(r"^https://(www\.)?", "", _u).split(".")[0]
     for _neg in ("venda", "aluguel"):
         REGRAS_SITES[f"midas-{_k}-{_neg}"] = {"quem": _n, "neg": _neg, "bairros": ["tijuca"]}
+# outras imobiliárias lidas no PC: links da Tijuca (a Paiva, sem filtro no link, conta Niterói inteira)
+for _k, _n, _negs in (("cema", "CEMA", ("venda", "aluguel")), ("enjoy", "Lopes Enjoy", ("venda", "aluguel")),
+                      ("miguez", "Miguez", ("venda", "aluguel")), ("maisveloz", "MaisVeloz", ("venda",))):
+    for _neg in _negs:
+        REGRAS_SITES[f"{_k}-{_neg}"] = {"quem": _n, "neg": _neg, "bairros": ["tijuca"]}
+REGRAS_SITES["paiva-venda"] = {"quem": "Paiva Soluções", "neg": "venda"}
 
 def novos_por_link(alugueis, vendas):
     def base(v, neg):
