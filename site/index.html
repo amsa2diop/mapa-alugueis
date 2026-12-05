@@ -491,7 +491,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     </div>
     <div class="grupo">
       <h3>Mostrar</h3>
-      <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
+      <div class="chips mostrar"><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos → só favoritos">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
     </div>
     <div class="grupo">
       <div class="cab-fontes"><h3>Fontes</h3>
@@ -533,15 +533,14 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="atalhos" id="atalhos">
       <button type="button" class="at" id="atNeg" title="Clique para alternar: Alugar → Comprar → Os dois"></button>
       <button type="button" class="at" id="atNovo" title="Anunciado há: qualquer data → 24 h → 3 dias → 7 dias → + de 30 dias"></button>
-      <button type="button" class="tg at" data-tg="fav">★ Favoritos</button>
-      <button type="button" class="tg at" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos">◌ Vistos e não vistos</button>
+      <button type="button" class="tg at" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos → só favoritos">◌ Vistos e não vistos</button>
     </div>
     <div class="aviso-perim" id="avisoPerim">Editando perímetro — arraste os pontos</div>
     <div class="perim-flut" id="perimFlut" hidden><button type="button" class="botao" data-perim="btCancelar">Cancelar</button><button type="button" class="botao prim" data-perim="btSalvar">Salvar desenho</button></div>
     <div class="vista-lista" id="vistaLista">
       <div class="cab-lista">
         <div class="meta num" id="contLista"></div>
-        <div class="chips mostrar"><button class="tg" data-tg="fav">★ Favoritos</button><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
+        <div class="chips mostrar"><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos → só favoritos">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
         <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button><button data-v="-720">+ de 30 dias</button></div>
         <div class="chips" id="fEndereco" title="Sem endereço: o bairro é do seu perímetro, mas o site não informou o local exato">
           <button data-v="todos">Todos</button><button data-v="com">Com endereço</button><button data-v="sem">Sem endereço<span class="num" id="endSemN"></span></button>
@@ -628,7 +627,7 @@ if (st.mostrar !== undefined) { st.soFav = st.mostrar === 'fav'; delete st.mostr
 delete st.visto;
 st.ocultos ||= 'esconder';
 st.fontes = (st.fontes || []).filter(f => FONTES.includes(f));   // fontes que saíram da lista não ficam nos filtros guardados
-if (st.soNovos) st.visao = 'nao'; delete st.soNovos; st.visao ||= 'todos'; st.agOff ||= [];
+if (st.soNovos) st.visao = 'nao'; delete st.soNovos; st.visao ||= 'todos'; if (st.soFav) st.visao = 'fav'; st.soFav = false; st.agOff ||= [];
 if (!st.faixas) st.faixas = {total:[0,3000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]};
 if (typeof st.total === 'number') { st.faixas.total[1] = st.total; delete st.total; }
 if (!st.neg) st.neg = 'aluguel';
@@ -863,8 +862,8 @@ function aplicarMarcacao(id){
   const x = porId(id); if (!x) return;
   if (st.ocultos === 'esconder' ? oculto(x) : st.ocultos === 'so' && !oculto(x)) { retirar(id); return; }
   // na lista (feed) o cartão fica no lugar, só muda de estado; no mapa o filtro de favoritos é reaplicado
-  if (st.soFav && st.vista === 'mapa') { const m = marcadores.get(id); if (!(m && m.isPopupOpen())) { redesenhar(); return; } }
-  if (st.soFav && st.vista !== 'mapa') { visiveis = filtrar(); desenharMapa(); }
+  if (st.visao === 'fav' && st.vista === 'mapa') { const m = marcadores.get(id); if (!(m && m.isPopupOpen())) { redesenhar(); return; } }
+  if (st.visao === 'fav' && st.vista !== 'mapa') { visiveis = filtrar(); desenharMapa(); }
   pintarPino(id);
   const m = marcadores.get(id);
   if (m && m.isPopupOpen()) m.getPopup().setContent(popup(x));
@@ -982,8 +981,7 @@ function filtrar(){
     (st.tipo === 'todos' || (x.tipo || 'Apartamento') === st.tipo) &&
     (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
     (!st.novo || naData(x, st.novo)) &&
-    (!st.soFav || fav(x)) &&
-    (st.visao === 'todos' || (st.visao === 'sim') === aberto(x)) &&   // vistos = já abertos pela pessoa
+    (st.visao === 'todos' || (st.visao === 'fav' ? fav(x) : (st.visao === 'sim') === aberto(x))) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
     (x.fonte !== 'Imobiliárias' || !st.agOff.includes(x.anunciante)) &&
     (st.ocultos === 'mostrar' || (st.ocultos === 'so') === oculto(x)) &&
     (!st.perim || x.lat == null || noPerimetro(x))
@@ -1644,11 +1642,11 @@ const SITES_MANUAIS = [
     midas('Okre Imóveis', 'Zona Sul e Tijuca.', 'okreimoveis.com.br'),
     midas('Diluane', 'Zona Sul.', 'diluanenegociosimobiliarios.com'),
   ]},
-  {titulo:'Portais — Ingá, São Domingos e Tijuca', nota:'A coleta lê só uma parte destes portais. O número verde (+N) conta os anúncios que a coleta viu depois da sua última visita ao link.', itens:[
+  {titulo:'Portais — Ingá, São Domingos e Tijuca', nota:'A coleta lê só uma parte do OLX e quase nada do Imovelweb. O número verde (+N) conta os anúncios que a coleta viu depois da sua última visita ao link.', itens:[
     OLX('Ingá', 'niteroi/inga', 'inga'),
     OLX('São Domingos', 'niteroi/sao-domingos', 'saodomingos'),
     OLX('Tijuca', 'rio-de-janeiro/tijuca', 'tijuca'),
-    {nome:'Imovelweb · Ingá, São Domingos e Tijuca', nota:'Os três bairros num link só, com 2+ quartos, 65 m² úteis, valor e mais recentes. No aluguel, marque na página “Inclua condomínio no preço final” (não vai no link).', links:[['Comprar', IW_URL('venda'), 'iw-venda'], ['Alugar', IW_URL('aluguel'), 'iw-aluguel']]},
+    {nome:'Imovelweb · Ingá, São Domingos e Tijuca', nota:'Bloqueia a coleta desde novembro, então não tem contagem de novos. Os três bairros num link só, com 2+ quartos, 65 m² úteis, valor e mais recentes. No aluguel, marque na página “Inclua condomínio no preço final” (não vai no link).', links:[['Comprar', IW_URL('venda')], ['Alugar', IW_URL('aluguel')]]},
   ]},
   {titulo:'Imobiliárias de Niterói', nota:'Self Spin e Lessa já entram na coleta; as outras, não.', itens:[
     {nome:'Self Spin', nota:'Só aluguel (a coleta lê tudo). Abre com apartamento, 2+ quartos, 65 m² e até 3.000. O site não filtra bairro nem condomínio e não ordena por data.', links:[['Alugar · Niterói', 'https://www.selfspin.com.br/imoveis/para-alugar/apartamento/niteroi-rj?precolocacao=0--3000&area=65--10000000&dormitorios=2--3--4', 'selfspin-aluguel']]},
@@ -1800,10 +1798,9 @@ $('#btDetalhar').addEventListener('click', () => { st.detalhe = !st.detalhe; pin
 REPINTA.push(pintarDetalhe); pintarDetalhe(); chips('#fQuartos', 'quartos', Number); chips('#fTipo', 'tipo', String); chips('#fEndereco', 'endereco', String); chips('.fNovo', 'novo', Number);
 // botões de "Mostrar": favoritos liga/desliga; ocultos gira entre escondidos → junto com os outros → só eles
 const CICLO_OCULTO = {esconder:'mostrar', mostrar:'so', so:'esconder'};
-const CICLO_VISAO = {todos:'nao', nao:'sim', sim:'todos'};
+const CICLO_VISAO = {todos:'nao', nao:'sim', sim:'fav', fav:'todos'};
 function pintarMostrar(){
-  document.querySelectorAll('.tg[data-tg=fav]').forEach(b => b.classList.toggle('on', !!st.soFav));
-  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => { b.classList.toggle('on', st.visao !== 'todos'); b.textContent = ({todos:'◌ Vistos e não vistos', nao:'◌ Só não vistos', sim:'● Só vistos'})[st.visao]; });
+  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => { b.classList.toggle('on', st.visao !== 'todos'); b.textContent = ({todos:'◌ Vistos e não vistos', nao:'◌ Só não vistos', sim:'● Só vistos', fav:'★ Só favoritos'})[st.visao]; });
   const n = DADOS.anuncios.reduce((s, x) => s + (oculto(x) ? 1 : 0), 0);
   document.querySelectorAll('.tg[data-tg=oculto]').forEach(b => {
     b.classList.toggle('on', st.ocultos !== 'esconder');
@@ -2130,9 +2127,10 @@ function selecaoAtual(){
   return d;
 }
 // compara só o que tem efeito: régua escondida não conta como mudança
+const visaoDe = d => d.soFav ? 'fav' : (d.visao || (d.soNovos ? 'nao' : 'todos'));   // filtros salvos antigos tinham favoritos à parte
 function assinatura(d){
   const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
-  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, !!d.soFav, d.visao || (d.soNovos ? 'nao' : 'todos'), !!d.perim, f.area,
+  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), !!d.perim, f.area,
     vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
     (d.fontes || []).filter(f => FONTES.includes(f)).sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
 }
@@ -2150,9 +2148,8 @@ function resumo(d){
   if (d.banheiros) P('#fBanheiros', d.banheiros + '+ banheiros');
   if (d.vagas) P('#fVagas', d.vagas + '+ vaga' + (d.vagas > 1 ? 's' : ''));
   if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias', '-720':'há mais de 30 dias'})[d.novo]);
-  if (d.soFav) P('.painel .mostrar', 'Só favoritos');
-  const vis = d.visao || (d.soNovos ? 'nao' : 'todos');
-  if (vis !== 'todos') P('.painel .mostrar', vis === 'nao' ? 'Só não vistos' : 'Só vistos');
+  const vis = visaoDe(d);
+  if (vis !== 'todos') P('.painel .mostrar', {nao:'Só não vistos', sim:'Só vistos', fav:'Só favoritos'}[vis]);
   const fs = d.fontes.filter(f => FONTES.includes(f));
   if (fs.length < FONTES.length) P('#fontes', fs.length === 1 ? fs[0] : `${fs.length} de ${FONTES.length} fontes`);
   const nomes = feicoes().filter(a => (d.areas || []).includes(a.properties.id)).map(a => a.properties.nome);
@@ -2201,7 +2198,7 @@ function repintarFiltros(){
 function aplicarPreset(id){
   const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
-  st.visao = d.visao || (d.soNovos ? 'nao' : 'todos');   // filtros salvos antes desta opção não a trazem
+  st.visao = visaoDe(d); st.soFav = false;   // filtros salvos antes desta opção não a trazem
   st.faixas = Object.assign({}, st.faixas, d.faixas);
   if (d.fontes) st.fontes = d.fontes.filter(f => FONTES.includes(f));
   let mudouArea = false;

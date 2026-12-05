@@ -2240,8 +2240,6 @@ REGRAS_SITES = {
     "olx-saodomingos-aluguel": {"fonte": "OLX", "neg": "aluguel", "bairros": ["sao domingos"]},
     "olx-tijuca-venda": {"fonte": "OLX", "neg": "venda", "bairros": ["tijuca"]},
     "olx-tijuca-aluguel": {"fonte": "OLX", "neg": "aluguel", "bairros": ["tijuca"]},
-    "iw-venda": {"fonte": "Imovelweb", "neg": "venda", "bairros": ["inga", "sao domingos", "tijuca"]},
-    "iw-aluguel": {"fonte": "Imovelweb", "neg": "aluguel", "bairros": ["inga", "sao domingos", "tijuca"]},
     "selfspin-aluguel": {"quem": "Self Spin", "neg": "aluguel"},
     "lessa-venda": {"quem": "Lessa Imóveis", "neg": "venda"},
 }
