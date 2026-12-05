@@ -1112,7 +1112,7 @@ def lopes_item(h, url):
         it["lat"], it["lng"], it["aprox"] = num(geo["latitude"]), num(geo["longitude"]), False
     return it
 
-def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo):
+def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo, get=None, rever_h=None):
     """Lê as páginas novas e as vencidas de um site. Devolve (nome, o que mudou, lidas, erro)."""
     agora_t = agora()
     novo = {}
@@ -1120,7 +1120,7 @@ def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo):
         g = guardado.get(u)
         if not g or not g.get("t"):
             return True
-        prazo = IMOBRIO_REVER_H if g.get("it") else 24 * 30
+        prazo = (rever_h or IMOBRIO_REVER_H) if g.get("it") else 24 * 30
         return agora_t - datetime.fromisoformat(g["t"]) > timedelta(hours=prazo)
     conhecidas = {u for u, g in guardado.items() if g.get("site") == nome}
     todas = set(urls) | (set() if mapa_completo else conhecidas)
@@ -1132,7 +1132,7 @@ def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo):
     while i < len(fila) and lidas < limite:
         u = fila[i]; i += 1
         try:
-            h = _get_html(u)
+            h = (get or _get_html)(u)
             it = parser(h, u)
             novo[u] = {"site": nome, "t": iso(agora_t), "it": it, "p": urls.get(u, 1)}
             falhas = 0
@@ -1358,11 +1358,130 @@ def atualizar_imob_rio(tudo=False):
     salvar(IMOBRIO, guardado)
     return falhas
 
+# ---------- imobiliárias do Rio no sistema Midas (lidas no PC: recusam o servidor do GitHub) ----------
+# Lidas pelo mapa do site (sitemap) e pela página de cada imóvel; a busca do site (protegida por chave) não é usada.
+# Roda no PC (caixa-lista/baixar_caixa.py), que envia caixa_lista/imobrio_pc.json pelo ramo "caixa".
+MIDAS_SITES = {"RJC Imobiliária": "https://www.rjcimobiliaria.com.br", "Família Bacellar": "https://www.familiabacellar.com.br",
+               "Julio Bogoricin": "https://www.juliobogoricin.com", "Simões & Fernandes": "https://www.simoesefernandesimoveis.com.br",
+               "Solange Azevedo": "https://www.solangeazevedoimoveis.com.br", "Walker Imobiliária": "https://www.walkerimobiliaria.com.br",
+               "Adilza Imóveis": "https://www.adilzaimoveis.com.br", "Melhores Imóveis no Rio": "https://www.melhoresimoveisnorio.com.br",
+               "Okre Imóveis": "https://www.okreimoveis.com.br", "Diluane": "https://www.diluanenegociosimobiliarios.com"}
+MIDAS_TIPOS = {"apartamento": "Apartamento", "cobertura": "Apartamento", "kitnet": "Apartamento", "studio": "Apartamento",
+               "casa": "Casa", "casa-de-vila": "Casa"}
+IMOBPC = BASE / "caixa_lista" / "imobrio_pc.json"
+UA_PC = "amsa-imoveis/1.0 (busca pessoal de imoveis)"
+
+def _get_pc(url):
+    import gzip
+    req = urllib.request.Request(url, headers={"User-Agent": UA_PC, "Accept-Encoding": "gzip", "Accept-Language": "pt-BR,pt;q=0.9"})
+    with urllib.request.urlopen(req, timeout=40) as r:
+        raw = r.read()
+        if (r.headers.get("Content-Encoding") or "").lower() == "gzip":
+            raw = gzip.decompress(raw)
+    return raw.decode("utf8", "replace")
+
+def midas_item(h, url, imob):
+    import html
+    L = _linhas(h)
+    i0 = next((i for i, l in enumerate(L) if l.startswith("Código do Im")), None)
+    if i0 is None:
+        return None
+    def valor(*rotulos):   # dois modelos de página: "Venda:" "R$ 200.000,00" ou "Venda" "R$" "250.000,00"
+        for k in range(i0 + 1, min(len(L) - 1, i0 + 60)):
+            if L[k].rstrip(": ") in rotulos:
+                v = L[k + 1]
+                if v.strip() == "R$" and k + 2 < len(L): v = L[k + 2]
+                if re.search(r"\d", v): return _brl(v), L[k].rstrip(": ")
+        return 0.0, ""
+    preco, rot = valor("Venda", "Aluguel", "Locação")
+    venda = rot == "Venda"
+    if not preco:
+        return None
+    m = re.search(r"/imoveis/(venda|aluguel)/([a-z-]+)/rj/rio-de-janeiro/([a-z-]+)", url)
+    cam = re.search(r"/imovel/([^/]+)/([A-Za-z0-9-]+)/?$", url)
+    cod = cam.group(2) if cam else re.sub(r"\W+", "", url[-12:])
+    tipo_l = next((L[k + 2] for k in range(max(0, i0 - 10), i0) if L[k] in ("Venda", "Aluguel") and k + 2 < i0), "")
+    tipo = "Casa" if re.search(r"casa", tipo_l, re.I) else "Apartamento" if re.search(r"apartamento|cobertura|kitnet|studio|flat|loft", tipo_l, re.I) else ""
+    if not tipo:
+        return None
+    bairro_l = L[i0 - 2] if i0 >= 2 else ""
+    bairro = NOMES_CX.get(sem_acento(bairro_l), bairro_l)
+    rua = ""
+    for l in L[i0:i0 + 8]:
+        mm = re.match(r"(.+?), ([^,]+), Rio de Janeiro - RJ$", l)
+        if mm and re.match(r"(rua|r\.|av|avenida|travessa|estrada|praça|largo|ladeira|boulevard)\b", mm.group(1), re.I):
+            rua = mm.group(1); break
+    area = 0.0
+    for l in L:
+        mm = re.match(r"([\d.,]+)\s*m² de área (útil|privativa|total)", l, re.I)
+        if mm: area = _brl(mm.group(1)) or num(mm.group(1).replace(",", ".")); break
+    def ficha(rotulo):   # 2º modelo: "Dormitório(s)" "1", "Área Útil" "50 m²"
+        for k in range(i0, len(L) - 1):
+            if re.match(rotulo, L[k], re.I) and re.match(r"[\d.,]+( m²)?$", L[k + 1]): return _brl(L[k + 1].replace(" m²", ""))
+        return 0
+    if not area: area = ficha(r"Área (Útil|Privativa)$") or ficha(r"Área Total$")
+    n_quartos = _conta(L[i0:], "Quarto") or int(ficha(r"Dormitório\(s\)$|Quartos?$"))
+    n_banh = _conta(L[i0:], "Banheiro") or int(ficha(r"Banheiro\(s\) ao total$"))
+    n_vagas = _conta(L[i0:], "Vaga") or int(ficha(r"Vagas?( de garagem)?:?$"))
+    desc = []
+    s0 = next((k for k, l in enumerate(L) if l == "Descrição do Imóvel"), None)
+    if s0 is not None:
+        for l in L[s0 + 1:]:
+            if l.startswith("Mais informações do Im") or l.startswith("Localização do Im"): break
+            desc.append(l)
+    og = re.search(r'og:image" content="[^"]*/imoveis/fotos/(\d+)/', h)
+    fotos = []
+    if og:
+        fotos = list(dict.fromkeys(f for f in re.findall(r"https://fotosmd\.sitemidas\.com\.br/midasweb/arquivos/\d+/imoveis/fotos/%s/img/\d+_G\d+\.jpg" % og.group(1), h)))
+    titulo = re.search(r'og:title" content="([^"]*)', h)
+    geo = re.search(r"(-2[23]\.\d{4,})\s*,\s*(-4[23]\.\d{4,})", h)
+    condo = valor("Condomínio")[0]
+    it = _item_rio(imob, cod, url, venda, preco, tipo=tipo, bairro=bairro, endereco=rua,
+                   condominio=condo if condo > 10 else 0.0, iptu=(lambda v: v if v >= 20 else 0)(round(valor("IPTU")[0])), area=area,
+                   quartos=n_quartos, banheiros=n_banh, vagas=n_vagas,
+                   fotos=fotos[:MAX_FOTOS], descricao=html.unescape("\n".join(desc)),
+                   titulo=html.unescape(titulo.group(1)).split(" - ")[0].strip() if titulo else f"{tipo} em {bairro}")
+    if geo:
+        it["lat"], it["lng"] = float(geo.group(1)), float(geo.group(2))   # o site avisa que o ponto é aproximado
+    return it
+
+def atualizar_midas(guardado, tudo=False, so=None):
+    """Roda no PC. Lê o mapa de cada site, relê só o que é novo ou mudou (lastmod) e devolve o que falhou."""
+    from concurrent.futures import ThreadPoolExecutor
+    padrao = re.compile(r"/sitemap/imoveis/(venda|aluguel)/(%s)/rj/rio-de-janeiro/(%s)\.xml$" % ("|".join(MIDAS_TIPOS), "|".join(NOMES_BAIRRO)))
+    falhas, planos = [], []
+    for nome, site in MIDAS_SITES.items():
+        if so and nome not in so: continue
+        try:
+            idx = re.findall(r"<loc>\s*(.*?)\s*</loc>", _get_pc(site + "/sitemap.xml"))
+            urls = {}
+            for sm in (u for u in idx if padrao.search(u)):
+                xml = _get_pc(sm)
+                for loc, mod in re.findall(r"<loc>\s*([^<]*/imovel/[^<]*?)\s*</loc>\s*(?:<lastmod>\s*([^<]*)\s*</lastmod>)?", xml):
+                    urls[loc] = 1 if "/venda/" in sm else 0
+                    g = guardado.get(loc)
+                    if g and g.get("t") and mod and mod[:19] > g["t"][:19]:
+                        g["t"] = ""   # mudou desde a última leitura: relê
+            planos.append((nome, urls, lambda h, u, n=nome: midas_item(h, u, n), True))
+        except Exception as e:
+            log(f"Midas: {nome} sem mapa do site: {repr(e)[:80]}"); falhas.append(nome)
+    with ThreadPoolExecutor(len(planos) or 1) as p:
+        resultados = list(p.map(lambda q: _ler_site_rio(q[0], q[1], q[2], guardado, tudo, q[3], get=_get_pc, rever_h=24 * 60), planos))
+    for (nome, urls, _, _c), (_, novo, lidas, erro) in zip(planos, resultados):
+        for u in [u for u, g in guardado.items() if g.get("site") == nome and u not in urls]:
+            del guardado[u]
+        guardado.update(novo)
+        if erro: falhas.append(nome)
+        do_site = [g for g in guardado.values() if g["site"] == nome]
+        log(f"Midas: {nome}: {lidas} páginas lidas, {sum(1 for g in do_site if g.get('it'))} imóveis, {sum(1 for g in do_site if not g.get('t'))} na fila")
+    return falhas
+
 def itens_imob_rio(venda):
     """Anúncios guardados (aluguel ou venda), com a localização preenchida."""
     cache = carregar(GEOCACHE, {})
     itens, novas = [], 0
     guardado = carregar(IMOBRIO, {})
+    guardado.update({u: g for u, g in carregar(IMOBPC, {}).items() if isinstance(g, dict)})   # lidas no PC (Midas)
     inicio = {}
     for g in guardado.values():
         inicio[g["site"]] = min(inicio.get(g["site"], g["d"]), g["d"])
@@ -1411,7 +1530,7 @@ def venda_imob_rio():
 def atualizar_venda_imob_rio(t):
     """Leva a venda dessas imobiliárias para o arquivo de venda assim que é lida (sem esperar a parte da vez)."""
     venda = {k: v for k, v in carregar(VENDA, {}).items() if isinstance(v, dict)}
-    nomes = set(SITES_RIO) | {"Attria"}
+    nomes = set(SITES_RIO) | {"Attria"} | set(MIDAS_SITES)
     antigos = {k: v for k, v in venda.items() if v.get("fonte") == "Imobiliárias" and v.get("anunciante") in nomes}
     for k in antigos:
         del venda[k]
@@ -2243,6 +2362,11 @@ REGRAS_SITES = {
     "selfspin-aluguel": {"quem": "Self Spin", "neg": "aluguel"},
     "lessa-venda": {"quem": "Lessa Imóveis", "neg": "venda"},
 }
+# imobiliárias Midas (lidas no PC): os links da aba Sites são da Tijuca
+for _n, _u in MIDAS_SITES.items():
+    _k = re.sub(r"^https://(www\.)?", "", _u).split(".")[0]
+    for _neg in ("venda", "aluguel"):
+        REGRAS_SITES[f"midas-{_k}-{_neg}"] = {"quem": _n, "neg": _neg, "bairros": ["tijuca"]}
 
 def novos_por_link(alugueis, vendas):
     def base(v, neg):
@@ -2755,8 +2879,13 @@ def main():
 
     # Imobiliárias com site próprio (Niterói: Kenlo e Self Spin; Rio: Grande Tijuca e Zona Sul): a cada 6 h
     ult = fontes.get("Imobiliárias", {}).get("sucesso")
+    # o PC enviou leitura nova das imobiliárias Midas: roda já, sem esperar as 6 h
+    import hashlib
+    pc_hash = hashlib.md5(IMOBPC.read_bytes()).hexdigest() if IMOBPC.exists() else ""
+    pc_novo = bool(pc_hash) and pc_hash != meta.get("imobpc")
     if (not ult or t - datetime.fromisoformat(ult) > timedelta(hours=KENLO_HORAS) or "--completo" in sys.argv
-            or "--imob-tudo" in sys.argv):
+            or "--imob-tudo" in sys.argv or pc_novo):
+        meta["imobpc"] = pc_hash
         try:
             itens, falhas = coletar_imobiliarias()
             try:

@@ -1698,11 +1698,12 @@ const MIDAS_URL = (dom, neg) => `https://www.${dom}/imoveis/${VEND(neg) ? 'venda
 const OLX_URL = (neg, onde) => `https://www.olx.com.br/imoveis/${neg}/apartamentos/estado-rj/${onde}?pe=${VEND(neg) ? 400000 : 3000}&ros=2&ss=65&sf=1`;
 // Imovelweb aceita vários bairros no mesmo endereço; 65 m² úteis e mais recentes também vão no link
 const IW_URL = neg => `https://www.imovelweb.com.br/apartamentos-${neg}-inga-niteroi-sao-domingos-niteroi-tijuca-rio-de-janeiro-mais-de-2-quartos-mais-65-m2-util-menos-${VEND(neg) ? 400000 : 3000}-reales-ordem-publicado-maior.html`;
-const midas = (nome, nota, dom, aluguel = true) => ({nome, nota, links: [['Comprar · Tijuca', MIDAS_URL(dom, 'venda')]].concat(aluguel ? [['Alugar · Tijuca', MIDAS_URL(dom, 'aluguel')]] : [])});
+// lidas pelo PC da pessoa (recusam o servidor do GitHub): têm contagem de novos, como os da coleta
+const midas = (nome, nota, dom, aluguel = true) => { const k = 'midas-' + dom.split('.')[0]; return {nome, nota, links: [['Comprar · Tijuca', MIDAS_URL(dom, 'venda'), k + '-venda']].concat(aluguel ? [['Alugar · Tijuca', MIDAS_URL(dom, 'aluguel'), k + '-aluguel']] : [])}; };
 // 3º item de cada link: regra da contagem de novos (sites_novos.json, gerado pela coleta) — só existe para o que a coleta também lê
 const OLX = (bairro, onde, k) => ({nome:'OLX · ' + bairro, nota:'O OLX só aceita um bairro por busca. Já abre com 2+ quartos, 65 m², valor e mais recentes; o site não filtra condomínio.', links:[['Comprar', OLX_URL('venda', onde), 'olx-' + k + '-venda'], ['Alugar', OLX_URL('aluguel', onde), 'olx-' + k + '-aluguel']]});
 const SITES_MANUAIS = [
-  {titulo:'Imobiliárias do Rio — Tijuca', nota:'Recusam o servidor da coleta, então a busca é à mão. Os links já abrem com o filtro base.', itens:[
+  {titulo:'Imobiliárias do Rio — Tijuca', nota:'Recusam o servidor da coleta, então seu computador lê essas imobiliárias às 8h e às 16h: os imóveis entram no mapa (como Imobiliárias) e cada link mostra quantos surgiram desde a sua última visita. Os links já abrem com o filtro base.', itens:[
     midas('RJC Imobiliária', 'Tijuca, Vila Isabel e Grajaú. Só venda (não há aluguel no site).', 'rjcimobiliaria.com.br', false),
     midas('Família Bacellar', 'Tijuca e Zona Sul.', 'familiabacellar.com.br'),
     midas('Julio Bogoricin', 'Tijuca e Zona Sul.', 'juliobogoricin.com'),
