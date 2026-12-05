@@ -385,8 +385,10 @@ body.com-amp{overflow:hidden}
 :root[data-theme="dark"] .etq.ativo{background:#2f7d55;color:#fff}
 @media (pointer:fine){.etq{font-size:13px}.clu{font-size:13.5px}}
 .clu{border-radius:50%;background:var(--clu);color:var(--clu-ink);display:grid;place-items:center;font:600 12px Inter,sans-serif;box-shadow:0 0 0 3px color-mix(in srgb,var(--clu) 18%,transparent);cursor:pointer}
-.lk b.novos{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#2f7d55;color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
+.preset-chips b.novos,.lk b.novos{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#2f7d55;color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
 .lk b.novos[hidden]{display:none}
+.preset-chips button b.novos{margin-left:5px;vertical-align:0}
+.bt-icone{margin-top:8px;font-size:12px;color:var(--ink2);text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}
 .atalhos{position:absolute;top:10px;left:10px;right:10px;z-index:800;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
 .atalhos .at{pointer-events:auto;padding:7px 12px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--ink);font-size:13px;font-weight:500;box-shadow:0 2px 8px rgba(0,0,0,.18);white-space:nowrap}
 .atalhos .at.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
@@ -447,6 +449,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="grupo" id="grupoPresets">
       <h3>Meus filtros salvos</h3>
       <div class="presets" id="presets"></div>
+      <button type="button" class="bt-icone" id="btIcone" hidden>Mostrar o número de novos no ícone do app</button>
     </div>
     <div class="grupo">
       <h3>Imóveis para</h3>
@@ -2164,6 +2167,59 @@ function gravarPreset(id, mudancas){
   MEM.presets[id] = Object.assign({id, x:false}, MEM.presets[id], mudancas, {t: Date.now()});
   LS.set('memoria', MEM); Nuvem.marcacao('presets', {[id]: MEM.presets[id]});
 }
+// anúncios novos por filtro salvo: o que a coleta viu depois da última vez que a pessoa abriu aquele filtro
+// (a visita fica em MEM.visitas['preset__<id>'], sincronizada como as visitas da aba Sites)
+const tNovo = x => Date.parse(x.desde || x.primeiro || 0) || 0;   // repost conta pela data do anúncio original
+let cacheNovos = {k:null, v:{}};
+function novosPresets(){
+  const L = listaPresets(); if (!L.length || !DADOS.anuncios.length) return {};
+  const k = [DADOS.gerado, DADOS.anuncios.length, Object.keys(MEM.favoritos).length, Object.keys(MEM.vistos).length,
+             L.map(p => p.id + ':' + p.t + ':' + (MEM.visitas['preset__' + p.id] || 0)).join()].join('|');
+  if (cacheNovos.k === k) return cacheNovos.v;
+  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'ocultos', 'faixas', 'fontes'].forEach(c => guarda[c] = st[c]);
+  const ativo = feicoes().map(f => f.properties.ativo), cons = consulta, out = {};
+  let novaBase = false, precisaVenda = false;
+  try {
+    consulta = [];
+    for (const p of L) {
+      const d = lerPreset(p); if (!d) continue;
+      const kv = 'preset__' + p.id;
+      if (!MEM.visitas[kv]) {   // primeira vez: começa a contar a partir de agora
+        MEM.visitas[kv] = Date.now(); novaBase = true; Nuvem.marcacao('visitas', {[kv]: MEM.visitas[kv]}); out[p.id] = []; continue;
+      }
+      if (d.neg && d.neg !== 'aluguel' && !VENDA_L) precisaVenda = true;
+      CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; });
+      st.visao = 'todos'; st.novo = 0; st.soFav = false; st.ocultos = 'esconder';
+      st.faixas = Object.assign({}, guarda.faixas, d.faixas);
+      st.fontes = d.fontes ? d.fontes.filter(f => FONTES.includes(f)) : guarda.fontes;
+      if (d.perim && d.areas) feicoes().forEach(f => f.properties.ativo = d.areas.includes(f.properties.id));
+      const t = MEM.visitas[kv];
+      out[p.id] = filtrar().filter(x => tNovo(x) > t).map(x => x.id);
+      feicoes().forEach((f, i) => f.properties.ativo = ativo[i]);
+    }
+  } finally {
+    Object.assign(st, guarda); feicoes().forEach((f, i) => f.properties.ativo = ativo[i]); consulta = cons;
+  }
+  if (novaBase) LS.set('memoria', MEM);
+  if (precisaVenda) carregarVenda();   // filtro salvo de compra: precisa da lista de venda para contar
+  cacheNovos = {k, v: out};
+  pintarIcone(out);
+  return out;
+}
+// soma sem repetir (o mesmo anúncio pode estar em dois filtros) no ícone do app da tela inicial
+function pintarIcone(out){
+  const n = new Set(Object.values(out).flat()).size;
+  const pode = 'setAppBadge' in navigator && (!window.Notification || Notification.permission === 'granted');
+  if (pode) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+  $('#btIcone').hidden = !('setAppBadge' in navigator && window.Notification && Notification.permission === 'default');
+}
+$('#btIcone').addEventListener('click', () => {
+  Notification.requestPermission().then(() => { cacheNovos.k = null; pintarPresets(); });
+});
+function marcarPresetVisto(id){
+  const kv = 'preset__' + id, t = Date.now();
+  MEM.visitas[kv] = t; LS.set('memoria', MEM); Nuvem.marcacao('visitas', {[kv]: t});
+}
 function pintarPresets(){
   const box = $('#presets');
   if (box.contains(document.activeElement) && document.activeElement.matches('input')) return;   // não apaga o que está sendo digitado
@@ -2172,10 +2228,11 @@ function pintarPresets(){
   const abertoOk = L.some(p => p.id === presetAberto) ? presetAberto : null;
   LS.set('preset_aberto', presetAberto);
   let mudou = false;
+  const NOV = novosPresets();
   const chipsHtml = L.map(p => {
-    const d = lerPreset(p), igual = !!d && assinatura(d) === sig, aberto = p.id === abertoOk;
+    const d = lerPreset(p), igual = !!d && assinatura(d) === sig, aberto = p.id === abertoOk, n = (NOV[p.id] || []).length;
     if (aberto) mudou = !igual;
-    return `<button type="button" data-preset="${esc(p.id)}" class="${aberto || (igual && !abertoOk) ? 'on' : ''} ${aberto && !igual ? 'mudou' : ''}" aria-expanded="${aberto}">${esc(p.nome)}</button>`;
+    return `<button type="button" data-preset="${esc(p.id)}" class="${aberto || (igual && !abertoOk) ? 'on' : ''} ${aberto && !igual ? 'mudou' : ''}" aria-expanded="${aberto}"${n ? ` title="${n} anúncio${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''} desde a última vez que você abriu este filtro"` : ''}>${esc(p.nome)}${n ? `<b class="novos">+${n}</b>` : ''}</button>`;
   }).join('');
   let h = `<div class="preset-chips">${chipsHtml}${presetNovo ? '' : `<button type="button" class="salvar" data-pa="novo">+ Salvar ${L.length ? 'novo' : 'os filtros atuais'}</button>`}</div>`;
   if (presetNovo) h += `<form class="preset-novo"><input value="${esc(nomeSugerido())}" maxlength="60" aria-label="Nome do filtro salvo">
@@ -2225,7 +2282,7 @@ $('#presets').addEventListener('click', e => {
   if (!a && !id) return;   // botão "Salvar" do formulário
   if (editando) { toast('Salve ou cancele a edição do desenho primeiro'); return; }
   if (document.activeElement && document.activeElement.matches('#presets input')) document.activeElement.blur();
-  if (id) { presetNovo = false; if (presetAberto === id) presetAberto = null; else { presetAberto = id; aplicarPreset(id); } }
+  if (id) { presetNovo = false; marcarPresetVisto(id); if (presetAberto === id) presetAberto = null; else { presetAberto = id; aplicarPreset(id); } }
   else if (a === 'novo') { presetNovo = true; presetAberto = null; pintarPresets(); const i = $('#presets input'); i.focus(); i.select(); return; }
   else if (a === 'cancelar') presetNovo = false;
   else if (a === 'fechar') presetAberto = null;
