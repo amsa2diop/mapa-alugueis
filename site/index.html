@@ -385,7 +385,13 @@ body.com-amp{overflow:hidden}
 :root[data-theme="dark"] .etq.ativo{background:#2f7d55;color:#fff}
 @media (pointer:fine){.etq{font-size:13px}.clu{font-size:13.5px}}
 .clu{border-radius:50%;background:var(--clu);color:var(--clu-ink);display:grid;place-items:center;font:600 12px Inter,sans-serif;box-shadow:0 0 0 3px color-mix(in srgb,var(--clu) 18%,transparent);cursor:pointer}
-.aviso-perim{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:900;background:var(--acc);color:var(--acc-ink);font-size:13px;padding:8px 14px;border-radius:999px;display:none;width:max-content;max-width:calc(100% - 20px);text-align:center}
+.lk b.novos{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;background:#2f7d55;color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
+.lk b.novos[hidden]{display:none}
+.atalhos{position:absolute;top:10px;left:10px;right:10px;z-index:800;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.atalhos .at{pointer-events:auto;padding:7px 12px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--ink);font-size:13px;font-weight:500;box-shadow:0 2px 8px rgba(0,0,0,.18);white-space:nowrap}
+.atalhos .at.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.palco.lista .atalhos,.palco.sites .atalhos{display:none}
+.aviso-perim{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:900;background:var(--acc);color:var(--acc-ink);font-size:13px;padding:8px 14px;border-radius:999px;display:none;width:max-content;max-width:calc(100% - 20px);text-align:center}
 .perim-flut{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:1100;display:flex;gap:8px;white-space:nowrap}
 .perim-flut[hidden]{display:none}
 .perim-flut .botao{background:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.25)}
@@ -524,6 +530,12 @@ dialog p{font-size:13px;color:var(--ink2)}
   <main class="palco" id="palco">
     <div class="banc-aviso" id="bancAviso" hidden></div>
     <div id="mapa"></div>
+    <div class="atalhos" id="atalhos">
+      <button type="button" class="at" id="atNeg" title="Clique para alternar: Alugar → Comprar → Os dois"></button>
+      <button type="button" class="at" id="atNovo" title="Anunciado há: qualquer data → 24 h → 3 dias → 7 dias → + de 30 dias"></button>
+      <button type="button" class="tg at" data-tg="fav">★ Favoritos</button>
+      <button type="button" class="tg at" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos">◌ Vistos e não vistos</button>
+    </div>
     <div class="aviso-perim" id="avisoPerim">Editando perímetro — arraste os pontos</div>
     <div class="perim-flut" id="perimFlut" hidden><button type="button" class="botao" data-perim="btCancelar">Cancelar</button><button type="button" class="botao prim" data-perim="btSalvar">Salvar desenho</button></div>
     <div class="vista-lista" id="vistaLista">
@@ -1334,7 +1346,9 @@ function trocarMapaBase(){
 }
 // agrupamento do Leaflet.markercluster: agrupa o que está próximo em qualquer zoom;
 // no zoom máximo, pinos no mesmo endereço se abrem em leque ao clicar
-const camadaPinos = L.markerClusterGroup({maxClusterRadius:58, showCoverageOnHover:false, spiderfyOnMaxZoom:true,
+// raio do agrupamento por zoom: longe continua 58 px; de perto encolhe até 15 px (≈ 2 zooms a menos para desagregar)
+const raioGrupo = z => z <= 12 ? 58 : z <= 13 ? 36 : z <= 14 ? 22 : 15;
+const camadaPinos = L.markerClusterGroup({maxClusterRadius:raioGrupo, showCoverageOnHover:false, spiderfyOnMaxZoom:true,
   spiderfyDistanceMultiplier:2.6, zoomToBoundsOnClick:true, chunkedLoading:true,
   iconCreateFunction: c => iconeGrupo(c.getChildCount())}).addTo(mapa);
 const camadaPerim = L.featureGroup().addTo(mapa);
@@ -1591,7 +1605,7 @@ function redesenhar(){
   mapa.closePopup();
   desenharMapa();
   if (st.vista === 'lista') { const y = $('#vistaLista').scrollTop; desenharLista(); while (mostrados < listaAtual.length && $('#vistaLista').scrollHeight - 800 < y) maisLista(); $('#vistaLista').scrollTop = y; }
-  pintarStatus(); pintarMostrar(); desenharRuas(); pintarPresets();
+  pintarStatus(); pintarMostrar(); pintarAtalhos(); desenharRuas(); pintarPresets();
   guardarFiltros();
 }
 function pintarStatus(){ $('#status').textContent = `${visiveis.length.toLocaleString('pt-BR')} anúncios · atualizado ${DADOS.gerado ? quando(DADOS.gerado) : '—'}`; }
@@ -1610,13 +1624,16 @@ function trocarVista(v){
 const BASE_FILTRO = 'Tijuca ou Ingá/São Domingos · apartamento · 2+ quartos · 65 m²+ · condomínio até R$ 1.000 · venda até R$ 400 mil ou aluguel até R$ 3.000 · mais recentes primeiro';
 const VEND = neg => neg === 'venda';
 // sites da plataforma Midas (mesma busca, mesmos parâmetros); só o Rio
-const MIDAS_URL = (dom, neg) => `https://www.${dom}/imoveis/${VEND(neg) ? 'venda' : 'aluguel'}/apartamento/rj/rio-de-janeiro/tijuca#/?tipoNegocio=${VEND(neg) ? 'VA,VL' : 'AA'}&n=1&uf=rj&mb=s&slug=0&page=1&quartos=2,3&areautil=65,0&valor=0,${VEND(neg) ? 400000 : 3000}&valorCondominio=0,1000&ordem=dataPublicacao-DESC`;
+const MIDAS_URL = (dom, neg) => `https://www.${dom}/imoveis/${VEND(neg) ? 'venda' : 'aluguel'}/apartamento/rj/rio-de-janeiro/tijuca#/?tipoNegocio=${VEND(neg) ? 'VA,VL' : 'AA'}&n=1&uf=rj&mb=s&slug=0&page=1&quartos=2,3,4,5&areautil=65,0&valor=0,${VEND(neg) ? 400000 : 3000}&valorCondominio=0,1000&ordem=dataPublicacao-DESC`;
 const OLX_URL = (neg, onde) => `https://www.olx.com.br/imoveis/${neg}/apartamentos/estado-rj/${onde}?pe=${VEND(neg) ? 400000 : 3000}&ros=2&ss=65&sf=1`;
-const IW_URL = (neg, onde) => `https://www.imovelweb.com.br/apartamentos-${neg}-${onde}-mais-de-2-quartos-menos-${VEND(neg) ? 400000 : 3000}-reales.html`;
+// Imovelweb aceita vários bairros no mesmo endereço; 65 m² úteis e mais recentes também vão no link
+const IW_URL = neg => `https://www.imovelweb.com.br/apartamentos-${neg}-inga-niteroi-sao-domingos-niteroi-tijuca-rio-de-janeiro-mais-de-2-quartos-mais-65-m2-util-menos-${VEND(neg) ? 400000 : 3000}-reales-ordem-publicado-maior.html`;
 const midas = (nome, nota, dom, aluguel = true) => ({nome, nota, links: [['Comprar · Tijuca', MIDAS_URL(dom, 'venda')]].concat(aluguel ? [['Alugar · Tijuca', MIDAS_URL(dom, 'aluguel')]] : [])});
+// 3º item de cada link: regra da contagem de novos (sites_novos.json, gerado pela coleta) — só existe para o que a coleta também lê
+const OLX = (bairro, onde, k) => ({nome:'OLX · ' + bairro, nota:'O OLX só aceita um bairro por busca. Já abre com 2+ quartos, 65 m², valor e mais recentes; o site não filtra condomínio.', links:[['Comprar', OLX_URL('venda', onde), 'olx-' + k + '-venda'], ['Alugar', OLX_URL('aluguel', onde), 'olx-' + k + '-aluguel']]});
 const SITES_MANUAIS = [
   {titulo:'Imobiliárias do Rio — Tijuca', nota:'Recusam o servidor da coleta, então a busca é à mão. Os links já abrem com o filtro base.', itens:[
-    midas('RJC Imobiliária', 'Tijuca, Vila Isabel e Grajaú.', 'rjcimobiliaria.com.br'),
+    midas('RJC Imobiliária', 'Tijuca, Vila Isabel e Grajaú. Só venda (não há aluguel no site).', 'rjcimobiliaria.com.br', false),
     midas('Família Bacellar', 'Tijuca e Zona Sul.', 'familiabacellar.com.br'),
     midas('Julio Bogoricin', 'Tijuca e Zona Sul.', 'juliobogoricin.com'),
     midas('Simões & Fernandes', 'Tijuca e Vila Isabel.', 'simoesefernandesimoveis.com.br'),
@@ -1627,30 +1644,28 @@ const SITES_MANUAIS = [
     midas('Okre Imóveis', 'Zona Sul e Tijuca.', 'okreimoveis.com.br'),
     midas('Diluane', 'Zona Sul.', 'diluanenegociosimobiliarios.com'),
   ]},
-  {titulo:'Ingá e São Domingos — Niterói', nota:'Self Spin e Lessa já entram na coleta; a venda do Spin chega pelos portais. Os portais abaixo só entram em parte.', itens:[
-    {nome:'OLX · Ingá', nota:'Bloqueia a coleta com frequência e muitos anúncios chegam sem a rua.', links:[['Comprar', OLX_URL('venda', 'niteroi/inga')], ['Alugar', OLX_URL('aluguel', 'niteroi/inga')]]},
-    {nome:'OLX · São Domingos', nota:'Idem.', links:[['Comprar', OLX_URL('venda', 'niteroi/sao-domingos')], ['Alugar', OLX_URL('aluguel', 'niteroi/sao-domingos')]]},
-    {nome:'Imovelweb · Ingá', nota:'Quase sempre bloqueia a coleta. Já abre com 2+ quartos e o valor; metragem e condomínio ficam para a página.', links:[['Comprar', IW_URL('venda', 'inga-niteroi')], ['Alugar', IW_URL('aluguel', 'inga-niteroi')]]},
-    {nome:'Imovelweb · São Domingos', nota:'Idem.', links:[['Comprar', IW_URL('venda', 'sao-domingos-niteroi')], ['Alugar', IW_URL('aluguel', 'sao-domingos-niteroi')]]},
-    {nome:'Self Spin', nota:'Maior administradora de Niterói. A coleta lê o aluguel inteiro do site; o site não tem venda. Já abre com apartamento, 2+ quartos, 65 m²+ e aluguel até 3.000 (o site não filtra condomínio nem ordena por mais recentes).', links:[['Alugar · Niterói', 'https://www.selfspin.com.br/imoveis/para-alugar/apartamento/niteroi-rj?precolocacao=0--3000&area=65--10000000&dormitorios=2']]},
-    {nome:'Spin Imóveis', nota:'Só venda. O robots.txt do site barra os robôs, então a coleta não lê. Já abre com 2+ quartos e até 400 mil; metragem e condomínio ficam para a página.', links:[['Comprar · Niterói', 'https://www.spinimoveis.com/imoveis/a-venda/niteroi?quartos=2+&preco-de-venda=0~400000']]},
-    {nome:'Lessa Imóveis', nota:'Já entra na coleta (venda, cerca de 90 anúncios); vale conferir direto. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://www.lessaimoveis.com.br/']]},
-    {nome:'Paiva Soluções', nota:'Fora da coleta. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://paivasolucoesimobiliarias.com.br/']]},
-    {nome:'Attria', nota:'O site recusa a coleta automática (HTTP 403). Os links já abrem com 2+ quartos e o valor (venda até 400 mil, aluguel até 3.000); o site não filtra metragem aqui.', links:[['Comprar · Ingá', 'https://www.attria.com.br/venda/rj/niteroi/inga?preco_max_venda=400000&quartos=2'], ['Alugar · Ingá', 'https://www.attria.com.br/aluguel/rj/niteroi/inga?preco_max_aluguel=3000&quartos=2'], ['Comprar · São Domingos', 'https://www.attria.com.br/venda/rj/niteroi/sao-domingos?preco_max_venda=400000&quartos=2'], ['Alugar · São Domingos', 'https://www.attria.com.br/aluguel/rj/niteroi/sao-domingos?preco_max_aluguel=3000&quartos=2'], ['Comprar · Tijuca', 'https://www.attria.com.br/venda/rj/rio-de-janeiro/tijuca?preco_max_venda=400000&quartos=2'], ['Alugar · Tijuca', 'https://www.attria.com.br/aluguel/rj/rio-de-janeiro/tijuca?preco_max_aluguel=3000&quartos=2'], ['Edifício dos Bancários', 'https://www.attria.com.br/condominio/ed-bancarios-inga-niteroi-rj']]},
+  {titulo:'Portais — Ingá, São Domingos e Tijuca', nota:'A coleta lê só uma parte destes portais. O número verde (+N) conta os anúncios que a coleta viu depois da sua última visita ao link.', itens:[
+    OLX('Ingá', 'niteroi/inga', 'inga'),
+    OLX('São Domingos', 'niteroi/sao-domingos', 'saodomingos'),
+    OLX('Tijuca', 'rio-de-janeiro/tijuca', 'tijuca'),
+    {nome:'Imovelweb · Ingá, São Domingos e Tijuca', nota:'Os três bairros num link só, com 2+ quartos, 65 m² úteis, valor e mais recentes. No aluguel, marque na página “Inclua condomínio no preço final” (não vai no link).', links:[['Comprar', IW_URL('venda'), 'iw-venda'], ['Alugar', IW_URL('aluguel'), 'iw-aluguel']]},
   ]},
-  {titulo:'Tijuca — portais com cobertura só parcial', nota:'A coleta lê uma parte; vale conferir direto.', itens:[
-    {nome:'OLX · Tijuca', nota:'Bloqueia a coleta com frequência e muitos anúncios chegam sem a rua.', links:[['Comprar', OLX_URL('venda', 'rio-de-janeiro/tijuca')], ['Alugar', OLX_URL('aluguel', 'rio-de-janeiro/tijuca')]]},
-    {nome:'Imovelweb · Tijuca', nota:'Quase sempre bloqueia a coleta. Já abre com 2+ quartos e o valor; metragem e condomínio ficam para a página.', links:[['Comprar', IW_URL('venda', 'tijuca-rio-de-janeiro')], ['Alugar', IW_URL('aluguel', 'tijuca-rio-de-janeiro')]]},
+  {titulo:'Imobiliárias de Niterói', nota:'Self Spin e Lessa já entram na coleta; as outras, não.', itens:[
+    {nome:'Self Spin', nota:'Só aluguel (a coleta lê tudo). Abre com apartamento, 2+ quartos, 65 m² e até 3.000. O site não filtra bairro nem condomínio e não ordena por data.', links:[['Alugar · Niterói', 'https://www.selfspin.com.br/imoveis/para-alugar/apartamento/niteroi-rj?precolocacao=0--3000&area=65--10000000&dormitorios=2--3--4', 'selfspin-aluguel']]},
+    {nome:'Spin Imóveis', nota:'Só venda; o site barra robôs. Abre com apartamento, Ingá e São Domingos, 2+ quartos, 65 m², até 400 mil e mais recentes; o site não filtra condomínio.', links:[['Comprar · Ingá e S. Domingos', 'https://www.spinimoveis.com/imoveis/a-venda/apartamento/niteroi/inga+sao-domingos?quartos=2+&area=65+&preco-de-venda=0~400000']]},
+    {nome:'Attria', nota:'Recusa a coleta automática. Abre com apartamento, 2+ quartos, valor e mais recentes (Ingá e São Domingos juntos); o site não filtra metragem nem condomínio.', links:[['Comprar · Ingá e S. Domingos', 'https://www.attria.com.br/venda/rj/niteroi?tipo=apartamento&preco_max_venda=400000&bairro=inga%2Csao-domingos&quartos=2'], ['Alugar · Ingá e S. Domingos', 'https://www.attria.com.br/aluguel/rj/niteroi?tipo=apartamento&preco_max_aluguel=3000&bairro=inga%2Csao-domingos&quartos=2'], ['Comprar · Tijuca', 'https://www.attria.com.br/venda/rj/rio-de-janeiro?tipo=apartamento&preco_max_venda=400000&bairro=tijuca&quartos=2'], ['Alugar · Tijuca', 'https://www.attria.com.br/aluguel/rj/rio-de-janeiro?tipo=apartamento&preco_max_aluguel=3000&bairro=tijuca&quartos=2']]},
+    {nome:'Lessa Imóveis', nota:'Já entra na coleta (venda); o site antigo não aceita filtro no link. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://www.lessaimoveis.com.br/', 'lessa-venda']]},
+    {nome:'Paiva Soluções', nota:'Fora da coleta; a busca do site não vai para o link. Já anunciou no Edifício dos Bancários.', links:[['Abrir site', 'https://paivasolucoesimobiliarias.com.br/']]},
   ]},
-  {titulo:'Fora da coleta', nota:'Quando o site aceita, o link já abre filtrado (a nota de cada um diz o que vai no link). Os demais abrem o site: o filtro é feito na página.', itens:[
-    {nome:'CEMA Imobiliária', nota:'Forte em aluguel na Zona Sul. O site não permite leitura automática. Os links já abrem com apartamento, até o valor e 65 m²+; o site não filtra por bairro no link, então use a busca por localização e ordene por mais recentes.', links:[['Comprar', 'https://www.cemaimobiliaria.com.br/imoveis/venda/apartamento/de-0-a-400000-reais/de-65-a-100000-m2'], ['Alugar', 'https://www.cemaimobiliaria.com.br/imoveis/aluguel/apartamento/de-0-a-3000-reais/de-65-a-100000-m2']]},
-    {nome:'MaisVeloz Imóveis', nota:'Muitos anúncios em Laranjeiras. A leitura do catálogo deu erro. Os links abrem na Tijuca, apartamento, até o valor, mais recentes; quartos e metragem ficam para o filtro do site (não vão no link).', links:[['Comprar · Tijuca', 'https://maisvelozimoveis.com.br/?neighborhood=Tijuca&transactionType=sale&type=apartment&maxPrice=400000'], ['Alugar · Tijuca', 'https://maisvelozimoveis.com.br/?neighborhood=Tijuca&transactionType=rent&type=apartment&maxPrice=3000']]},
-    {nome:'APSA', nota:'Administradora forte em aluguel na Tijuca e na Zona Sul. A busca roda num serviço interno que exige credencial; a coleta não usa.', links:[['Alugar', 'https://apsa.com.br/aluguel/']]},
-    {nome:'Privilégio Imóveis', nota:'Tijuca e Zona Sul. Os dados só aparecem para quem navega no site.', links:[['Abrir site', 'https://privilegioimoveis.com.br/']]},
-    {nome:'Lopes Enjoy', nota:'Zona Sul e Tijuca. O site não permite leitura automática. Os links já abrem com Tijuca, apartamento, 2+ quartos, 65 m²+, valor e mais recentes.', links:[['Comprar · Tijuca', 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=Tijuca&operacao=compra&precoMax=400000'], ['Alugar · Tijuca', 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=Tijuca&operacao=aluguel&precoMax=3000']]},
-    {nome:'Miguez Imobiliária', nota:'Tijuca. O site não permite leitura automática. Os links já abrem com Tijuca, apartamento, 2+ quartos, 65 m²+ e valor.', links:[['Comprar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=400000&FINALIDADE[]=sale'], ['Alugar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=3000&FINALIDADE[]=rent']]},
-    {nome:'Coutinho Imóveis', nota:'O site não permite leitura automática.', links:[['Abrir site', 'https://www.coutinhoimoveis.com.br/']]},
-    {nome:'Real Up', nota:'Zona Sul. O site não permite leitura automática.', links:[['Abrir site', 'https://realup.com.br/']]},
+  {titulo:'Imobiliárias do Rio fora da coleta', nota:'Links já com o filtro base onde o site aceita (a nota de cada um diz o que falta).', itens:[
+    {nome:'Privilégio Imóveis', nota:'Tijuca e Zona Sul. Abre com Tijuca, apartamento, 2+ quartos, 65 m², até 400 mil, condomínio até 1.000 e mais recentes. O aluguel do site foi para outra empresa (Cazia).', links:[['Comprar · Tijuca', 'https://privilegioimoveis.com.br/imoveis?bedrooms=2&priceMax=400000&condominioMax=1000&areaMin=65&bairro_codigo=23&location_label=Tijuca&tipo_footer=apartamento&ordenar=recentes']]},
+    {nome:'CEMA Imobiliária', nota:'Abre com Tijuca, apartamento, 2 a 4 quartos, valor, 65 m² e mais recentes; o site não filtra condomínio.', links:[['Comprar · Tijuca', 'https://www.cemaimobiliaria.com.br/imoveis/venda/apartamento/2-3-4-quartos/de-0-a-400000-reais/de-65-a-100000-m2?ordenar=recentes&loc=RJ%2FRio+de+Janeiro%2FTijuca'], ['Alugar · Tijuca', 'https://www.cemaimobiliaria.com.br/imoveis/aluguel/apartamento/2-3-4-quartos/de-0-a-3000-reais/de-65-a-100000-m2?ordenar=recentes&loc=RJ%2FRio+de+Janeiro%2FTijuca']]},
+    {nome:'Lopes Enjoy', nota:'Abre com Tijuca, apartamento, 2+ quartos, 65 m², valor e mais recentes; o site não filtra condomínio.', links:[['Comprar · Tijuca', 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=Tijuca&operacao=compra&precoMax=400000'], ['Alugar · Tijuca', 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=Tijuca&operacao=aluguel&precoMax=3000']]},
+    {nome:'Miguez Imobiliária', nota:'Tijuca. Abre com apartamento, 2+ quartos, 65 m², valor e mais recentes.', links:[['Comprar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=400000&FINALIDADE[]=sale&order=data_atualizacao'], ['Alugar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=3000&FINALIDADE[]=rent&order=data_atualizacao']]},
+    {nome:'MaisVeloz Imóveis', nota:'Muitos anúncios em Laranjeiras. Abre com Tijuca, apartamento, 2+ quartos, valor e mais recentes; o site não filtra metragem nem condomínio.', links:[['Comprar · Tijuca', 'https://maisvelozimoveis.com.br/?neighborhood=Tijuca&transactionType=sale&type=apartment&maxPrice=400000&minBedrooms=2'], ['Alugar · Tijuca', 'https://maisvelozimoveis.com.br/?neighborhood=Tijuca&transactionType=rent&type=apartment&maxPrice=3000&minBedrooms=2']]},
+    {nome:'APSA', nota:'Administradora forte em aluguel na Tijuca e na Zona Sul. A busca não vai para o link.', links:[['Alugar', 'https://apsa.com.br/aluguel/']]},
+    {nome:'Coutinho Imóveis', nota:'Site antigo, sem filtro no link.', links:[['Abrir site', 'https://www.coutinhoimoveis.com.br/']]},
+    {nome:'Real Up', nota:'Zona Sul. Sem filtro no link.', links:[['Abrir site', 'https://realup.com.br/']]},
   ]},
   {titulo:'Instagram', nota:'Muito imóvel aparece lá antes dos sites, e o site não consegue ler o Instagram. No app, abra a aba “Recentes” das hashtags. Os perfis vêm do site de cada imobiliária.', itens:[
     {nome:'Hashtags · Tijuca', largo:true, nota:'Posts mais recentes com a hashtag.', links:['apartamentotijuca', 'imoveistijuca', 'vendatijuca', 'alugueltijuca', 'aptotijuca'].map(h => ['#' + h, 'https://www.instagram.com/explore/tags/' + h + '/'])},
@@ -1672,10 +1687,19 @@ function textoVisita(t){
   const quando = new Date(t).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}).replace(',', '');
   return {txt: `${quando} · ${ms < 6e4 ? 'agora' : 'há ' + duracao(ms)}`, cls: d >= 14 ? 'velho' : d >= 7 ? 'vel' : ''};
 }
+// anúncios novos por link (só onde a coleta também lê o site): contados a partir da última visita
+let NOVOS_LINK = null;
+function carregarNovosLink(){
+  fetch('sites_novos.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : null).then(j => { if (j && j.links) { NOVOS_LINK = j.links; pintarVisitas(); } }).catch(() => {});
+}
 function pintarVisitas(){
   document.querySelectorAll('#vistaSites a.lk').forEach(a => {
-    const v = textoVisita(MEM.visitas && MEM.visitas[a.dataset.k]), em = a.querySelector('em');
+    const t = MEM.visitas && MEM.visitas[a.dataset.k], v = textoVisita(t), em = a.querySelector('em');
     em.textContent = v.txt; em.className = v.cls;
+    const b = a.querySelector('b.novos'), lst = NOVOS_LINK && a.dataset.r && NOVOS_LINK[a.dataset.r];
+    const n = lst && t ? lst.filter(p => p[1] > t).length : 0;
+    b.hidden = !n; b.textContent = n ? '+' + n : '';
+    b.title = n ? `${n} anúncio${n > 1 ? 's' : ''} que a coleta viu depois da sua última visita a este link` : '';
   });
 }
 setInterval(() => { if (st.vista === 'sites') pintarVisitas(); }, 60000);
@@ -1684,7 +1708,7 @@ const favSite = nome => !!(MEM.sitesFav && MEM.sitesFav[slugSite(nome)] && MEM.s
 function cartaoSite(s){
   const f = favSite(s.nome);
   return `<div class="site-item${s.largo ? ' largo' : ''}"><div class="site-topo"><b>${esc(s.nome)}</b><button type="button" class="est${f ? ' on' : ''}" data-estrela="${slugSite(s.nome)}" aria-label="${f ? 'Tirar dos favoritos' : 'Favoritar'}" title="${f ? 'Tirar dos favoritos' : 'Favoritar este site'}">${f ? '★' : '☆'}</button></div><small>${esc(s.nota)}</small><div class="site-links">` +
-    s.links.map(([t, u]) => `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener" data-k="${chaveVisita(s.nome, t)}"><span>${esc(t)} ↗</span><em></em></a>`).join('') + '</div></div>';
+    s.links.map(([t, u, r]) => `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener" data-k="${chaveVisita(s.nome, t)}"${r ? ` data-r="${r}"` : ''}><span>${esc(t)} ↗<b class="novos" hidden></b></span><em></em></a>`).join('') + '</div></div>';
 }
 function desenharSites(refazer){
   const el = $('#vistaSites');
@@ -1696,6 +1720,7 @@ function desenharSites(refazer){
     el.scrollTop = y;
   }
   pintarVisitas();
+  if (!NOVOS_LINK) carregarNovosLink();
 }
 function atualizarSites(){ if ($('#vistaSites').firstChild) desenharSites(true); }
 $('#vistaSites').addEventListener('click', e => {
@@ -1792,6 +1817,27 @@ document.addEventListener('click', e => {
   pintarMostrar(); redesenhar();
 });
 pintarMostrar();
+// atalhos no topo do mapa: mesmos filtros da lateral, sem abrir o painel
+var CICLO_NEG = {aluguel:'venda', venda:'ambos', ambos:'aluguel'};
+var ROT_NEG = {aluguel:'⇄ Alugar', venda:'⇄ Comprar', ambos:'⇄ Alugar e comprar'};
+var CICLO_DATA = [0, 24, 72, 168, -720];
+var ROT_DATA = {'0':'Qualquer data', '24':'Até 24 h', '72':'Até 3 dias', '168':'Até 7 dias', '-720':'+ de 30 dias'};
+function pintarAtalhos(){
+  if (!ROT_NEG) return;   // chamado antes desta parte do código rodar
+  $('#atNeg').textContent = ROT_NEG[st.neg] || ROT_NEG.aluguel;
+  $('#atNovo').textContent = '◷ ' + (ROT_DATA[String(st.novo)] || ROT_DATA['0']);
+  $('#atNovo').classList.toggle('on', !!st.novo);
+}
+$('#atNeg').addEventListener('click', () => {
+  st.neg = CICLO_NEG[st.neg] || 'aluguel'; document.body.dataset.neg = st.neg; pintarDetalhe();
+  if (st.neg !== 'aluguel') carregarVenda();
+  REPINTA.forEach(f => f()); redesenhar();
+});
+$('#atNovo').addEventListener('click', () => {
+  const i = CICLO_DATA.indexOf(Number(st.novo)); st.novo = CICLO_DATA[(i + 1) % CICLO_DATA.length];
+  REPINTA.forEach(f => f()); redesenhar();
+});
+REPINTA.push(pintarAtalhos); pintarAtalhos();
 // sliders de faixa: duas alças na mesma régua
 function textoFaixa(k, faixa = st.faixas[k], curto = false){
   const [a, b] = faixa, topo = b >= LIMITES[k];

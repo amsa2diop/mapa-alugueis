@@ -2230,6 +2230,50 @@ def corrigir_ruas(itens, limite=150):
     salvar(GEOCACHE, cache)
     log(f"Ruas conferidas: {movidos} anúncios movidos para a rua do anúncio ({novas} buscas novas)")
 
+# Aba Sites: para os links cujos anúncios a coleta também lê, conta o que apareceu depois da última visita da pessoa.
+# A página compara a data em que a coleta viu cada anúncio pela 1ª vez com o horário em que ela abriu o link.
+# Mesmo filtro base dos links: apartamento, 2+ quartos, 65 m²+, condomínio até 1.000, venda até 400 mil, aluguel+cond. até 3.000.
+REGRAS_SITES = {
+    "olx-inga-venda": {"fonte": "OLX", "neg": "venda", "bairros": ["inga"]},
+    "olx-inga-aluguel": {"fonte": "OLX", "neg": "aluguel", "bairros": ["inga"]},
+    "olx-saodomingos-venda": {"fonte": "OLX", "neg": "venda", "bairros": ["sao domingos"]},
+    "olx-saodomingos-aluguel": {"fonte": "OLX", "neg": "aluguel", "bairros": ["sao domingos"]},
+    "olx-tijuca-venda": {"fonte": "OLX", "neg": "venda", "bairros": ["tijuca"]},
+    "olx-tijuca-aluguel": {"fonte": "OLX", "neg": "aluguel", "bairros": ["tijuca"]},
+    "iw-venda": {"fonte": "Imovelweb", "neg": "venda", "bairros": ["inga", "sao domingos", "tijuca"]},
+    "iw-aluguel": {"fonte": "Imovelweb", "neg": "aluguel", "bairros": ["inga", "sao domingos", "tijuca"]},
+    "selfspin-aluguel": {"quem": "Self Spin", "neg": "aluguel"},
+    "lessa-venda": {"quem": "Lessa Imóveis", "neg": "venda"},
+}
+
+def novos_por_link(alugueis, vendas):
+    def base(v, neg):
+        if (v.get("tipo") or "Apartamento") != "Apartamento": return False
+        if (v.get("quartos") or 0) < 2: return False
+        if v.get("area") and v["area"] < 65: return False
+        if (v.get("condominio") or 0) > 1000: return False
+        if neg == "venda": return 0 < (v.get("preco") or 0) <= 400000
+        return 0 < (v.get("total") or 0) <= 3000
+    def casa(v, r):
+        fontes = {v.get("fonte")} | {t.get("fonte") for t in v.get("tambem") or []}
+        quem = {v.get("anunciante")} | {t.get("quem") for t in v.get("tambem") or []}
+        if r.get("fonte") and r["fonte"] not in fontes: return False
+        if r.get("quem") and r["quem"] not in quem: return False
+        if r.get("bairros") and sem_acento(v.get("bairro")) not in r["bairros"]: return False
+        return True
+    limite = agora().timestamp() - 30 * 86400
+    saida = {}
+    for chave, r in REGRAS_SITES.items():
+        itens = vendas if r["neg"] == "venda" else alugueis
+        lst = []
+        for v in itens:
+            if not (base(v, r["neg"]) and casa(v, r)): continue
+            t = _ts(v.get("primeiro")) if v.get("primeiro") else 0
+            if t and t >= limite:
+                lst.append([v["id"], int(t * 1000)])
+        saida[chave] = sorted(lst, key=lambda p: -p[1])[:200]
+    return saida
+
 def gerar_site(estado, meta):
     t = agora()
     lim_olx = t - timedelta(hours=OLX_VALIDADE_HORAS)
@@ -2311,7 +2355,12 @@ def gerar_site(estado, meta):
     # como no aluguel: o arquivo principal leva 4 fotos e o começo da descrição; o resto fica em detv/<n>.json
     # (pasta própria e 256 pedaços, porque a venda tem muito mais anúncios; até FOTOS_VENDA fotos por anúncio)
     pedacos_v = {}
-    for v in agrupar_venda(brutos_v):
+    vendas_g = agrupar_venda(brutos_v)
+    try:
+        (SITE / "sites_novos.json").write_text(json.dumps({"gerado": iso(t), "links": novos_por_link(lista, vendas_g)}, separators=(",", ":")), encoding="utf-8")
+    except Exception as e:
+        log("Sites (novos por link): falhou:", repr(e)[:150])
+    for v in vendas_g:
         e = {k: v[k] for k in cv if v.get(k) not in (None, "", False, [])}
         fotos, desc = (v.get("fotos") or [])[:FOTOS_VENDA], re.sub(r"\s+\n", "\n", (v.get("descricao") or "")).strip()
         e["fotos"] = fotos[:FOTOS_SITE]
@@ -2371,7 +2420,7 @@ def publicar():
     if not (PUBLICAR / ".git").exists():
         log("Publicação: pasta publicar/ não configurada; pulando")
         return
-    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json"):
+    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json"):
         if (SITE / nome).exists():
             shutil.copyfile(SITE / nome, PUBLICAR / nome)
     for pasta in ("det", "detv"):
