@@ -51,6 +51,13 @@ jobs:
           ref: gh-pages
           path: publicar
           fetch-depth: 1
+      - name: Lista da Caixa (baixada no PC; o GitHub recebe 403 da Caixa)
+        uses: actions/checkout@v4
+        continue-on-error: true
+        with:
+          ref: caixa
+          path: caixa_lista
+          fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

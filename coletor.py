@@ -2396,13 +2396,20 @@ def _caixa_bairros():
 def coletar_caixa(t, forcar=False):
     import csv
     antigo = carregar(CAIXA, {})
-    if not forcar and antigo.get("lido") and t - datetime.fromisoformat(antigo["lido"]) < timedelta(hours=CAIXA_HORAS):
+    if not forcar and not (BASE / "caixa_lista").exists() and antigo.get("lido") and t - datetime.fromisoformat(antigo["lido"]) < timedelta(hours=CAIXA_HORAS):
         return
-    # identifica-se como programa (a Caixa entrega a planilha assim); se vier a tela anti-robô, não insiste
-    r = urllib.request.urlopen(urllib.request.Request(CAIXA_CSV, headers={"User-Agent": "amsa-imoveis/1.0 (lista publica de imoveis)"}), timeout=90)
-    if "perfdrive" in r.geturl() or "csv" not in CAIXA_CSV or "html" in (r.headers.get("content-type") or ""):
-        log("Caixa: a lista pediu verificação anti-robô; fica a leitura anterior"); return
-    txt = r.read().decode("latin1")
+    # A Caixa recusa (403) o servidor do GitHub: a lista é baixada no PC (caixa-lista/baixar_caixa.py) e vem pelo ramo
+    # "caixa", que o workflow põe em caixa_lista/. Sem essa cópia, tenta direto (funciona fora do GitHub).
+    copia = BASE / "caixa_lista" / "Lista_imoveis_RJ.csv"
+    if copia.exists():
+        txt = copia.read_bytes().decode("latin1")
+        if antigo.get("lido") and not forcar and txt[:400] == antigo.get("cabecalho", "") and antigo.get("itens"):
+            return   # mesma lista que já foi lida
+    else:
+        r = urllib.request.urlopen(urllib.request.Request(CAIXA_CSV, headers={"User-Agent": "amsa-imoveis/1.0 (lista publica de imoveis)"}), timeout=90)
+        if "perfdrive" in r.geturl() or "html" in (r.headers.get("content-type") or ""):
+            log("Caixa: a lista pediu verificação anti-robô; fica a leitura anterior"); return
+        txt = r.read().decode("latin1")
     linhas = txt.splitlines()
     m = re.search(r"(\d{2}/\d{2}/\d{4})", txt[:400])
     bairros_ok, cache = _caixa_bairros(), carregar(GEOCACHE, {})
@@ -2458,7 +2465,7 @@ def coletar_caixa(t, forcar=False):
     if not itens and velhos:
         log("Caixa: lista veio vazia; mantenho a anterior"); return
     from collections import Counter
-    salvar(CAIXA, {"lido": iso(t), "gerada": m.group(1) if m else "", "inicial": not velhos, "itens": itens})
+    salvar(CAIXA, {"lido": iso(t), "gerada": m.group(1) if m else "", "cabecalho": txt[:400], "inicial": not velhos, "itens": itens})
     log(f"Caixa: {len(itens)} imóveis nos bairros da busca ({geo_novas} endereços novos no mapa);", dict(Counter(i["modalidade"] for i in itens.values())))
 
 def gerar_caixa(perim, t):
