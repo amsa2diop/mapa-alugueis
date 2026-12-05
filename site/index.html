@@ -382,21 +382,18 @@ body.com-amp{overflow:hidden}
 .etq .est{color:var(--star);font-size:13px;line-height:1}
 .etq.venda{color:#2d4f86}
 .etq.cx{background:#cfe8ff;color:#0b3d66}
+.sub-cx{margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--bg2)}
+.sub-cx .rot-sub{font-size:13px;font-weight:600;margin-bottom:6px}
+.sub-cx .rot-sub small{display:block;font-weight:400;color:var(--ink3);font-size:11.5px}
+.sub-cx .chips button{font-size:12px;padding:5px 9px}
+.chk-cx{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;margin-top:8px}
+.chk-cx small{color:var(--ink3)}
+.cx-info details{margin-top:6px}
+.cx-info summary{cursor:pointer;font-weight:600}
+.cx-info dl{margin:6px 0 0} .cx-info dt{font-weight:700;margin-top:6px} .cx-info dd{margin:2px 0 0}
 .cx-info{font-size:12px;line-height:1.4;background:#e7f3ff;color:#0b3d66;border-radius:8px;padding:7px 9px;margin:6px 0}
 .cx-info span{color:#35597a}
 :root[data-theme="dark"] .cx-info{background:#10263a;color:#cfe8ff} :root[data-theme="dark"] .cx-info span{color:#9cc0e0}
-.cab-leilao{display:none;padding:16px 24px 0;max-width:980px}
-.palco.leilao .cab-leilao{display:block}
-.palco.leilao .cab-lista .fNovo,.palco.leilao #fEndereco{display:none}
-.cab-leilao h2{font-size:17px;margin:0 0 4px}
-.cab-leilao p{font-size:13px;color:var(--ink2);margin:0 0 10px}
-.cab-leilao .linha{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:0 0 10px}
-.cab-leilao .chips button{font-size:12px;padding:5px 10px}
-.cab-leilao label{font-size:13px;display:flex;align-items:center;gap:6px}
-.cab-leilao details{font-size:13px;color:var(--ink2);background:var(--bg2);border-radius:10px;padding:8px 12px;margin:0 0 6px}
-.cab-leilao summary{cursor:pointer;font-weight:600;color:var(--ink)}
-.cab-leilao details ul{margin:8px 0 4px;padding-left:18px}
-.cab-leilao details li{margin:0 0 5px}
 .etq.novo{border-color:var(--ok)}
 .etq.breve{border-style:dashed;border-color:#b54708}
 .etq.fav{border-style:solid;border-color:var(--star)}
@@ -466,7 +463,7 @@ dialog p{font-size:13px;color:var(--ink2)}
 <body>
 <div class="top">
   <div class="marca">Amsa <span>imóveis</span></div>
-  <div class="abas" id="abas"><button data-v="mapa" class="on">Mapa</button><button data-v="lista">Lista</button><button data-v="sites" title="Sites para procurar à mão">Sites</button><button data-v="leilao" title="Imóveis da Caixa (venda direta, licitação e leilão)">Leilão</button></div>
+  <div class="abas" id="abas"><button data-v="mapa" class="on">Mapa</button><button data-v="lista">Lista</button><button data-v="sites" title="Sites para procurar à mão">Sites</button></div>
   <div class="esp"></div>
   <div class="status" id="status">carregando…</div>
   <button class="btn-tema" id="btTema" title="Tema"></button>
@@ -489,6 +486,11 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="grupo">
       <h3>Imóveis para</h3>
       <div class="chips" id="fNeg"><button data-v="aluguel">Alugar</button><button data-v="venda">Comprar</button><button data-v="ambos">Os dois</button></div>
+      <div class="so-venda sub-cx">
+        <div class="rot-sub">Imóveis da Caixa <small>retomados pelo banco, vendidos com desconto (etiqueta azul no mapa)</small></div>
+        <div class="chips" id="fCx"><button data-v="junto">Junto com os outros</button><button data-v="so">Só da Caixa</button><button data-v="sem">Esconder</button></div>
+        <label class="chk-cx"><input type="checkbox" id="fCxSfi"> Incluir leilão SFI <small>(Sistema de Financiamento Imobiliário: mais risco de ocupado e dívidas; explicado no detalhe)</small></label>
+      </div>
     </div>
     <div class="grupo">
       <h3>Valor</h3>
@@ -576,22 +578,6 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="aviso-perim" id="avisoPerim">Editando perímetro — arraste os pontos</div>
     <div class="perim-flut" id="perimFlut" hidden><button type="button" class="botao" data-perim="btCancelar">Cancelar</button><button type="button" class="botao prim" data-perim="btSalvar">Salvar desenho</button></div>
     <div class="vista-lista" id="vistaLista">
-      <div class="cab-leilao" id="cabLeilao">
-        <h2>Imóveis da Caixa</h2>
-        <p>Lista oficial da Caixa (atualizada todo dia), com os mesmos filtros do mapa: valor de compra, área, quartos, tipo, perímetro, ruas ocultas, vistos. O preço é o valor mínimo de venda. <span id="cxData"></span></p>
-        <div class="linha">
-          <div class="chips" id="fCxMod"><button data-v="seguro">Sem leilão SFI</button><button data-v="todos">Todas as modalidades</button></div>
-          <div class="chips" id="fCxFin"><button data-v="0">À vista ou financiado</button><button data-v="1">Aceita financiamento</button></div>
-          <label><input type="checkbox" id="fCxMapa"> Mostrar no mapa (etiqueta azul)</label>
-        </div>
-        <details><summary>Como funciona e o que a lista não diz</summary><ul>
-          <li><b>Venda Direta Online</b>: preço fixo; ganha a primeira proposta que cumprir as regras. <b>Venda Online</b>: disputa de lances por alguns dias. <b>Licitação Aberta</b>: propostas por edital. <b>Leilão SFI</b>: leilão de imóvel retomado, com edital próprio.</li>
-          <li><b>Ocupação</b>: a planilha da Caixa não diz se o imóvel está ocupado. A Caixa vende “no estado em que se encontra” e a desocupação, se precisar, fica com o comprador (às vezes por ação judicial). Por isso o leilão SFI fica de fora por padrão: é onde mais aparece imóvel ocupado e dívida por conta do comprador.</li>
-          <li><b>Dívidas</b>: o valor das dívidas não é informado. Cada anúncio traz a regra: na mais comum, o comprador paga o condomínio atrasado até 10% do valor de avaliação, e a Caixa paga o que passar disso; os impostos (IPTU) variam por anúncio. O cartão mostra esse teto de 10%.</li>
-          <li><b>Antes de propor</b>: abra o anúncio (link “Ver na Caixa”), leia a regra de despesas e o edital, baixe a matrícula e peça ao condomínio e à prefeitura o valor das dívidas. Não há direito de arrependimento.</li>
-          <li><b>Custos à parte</b>: ITBI (3% no Rio e em Niterói) e registro em cartório.</li>
-        </ul></details>
-      </div>
       <div class="cab-lista">
         <div class="meta num" id="contLista"></div>
         <div class="chips mostrar"><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos → só favoritos">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
@@ -687,7 +673,7 @@ if (typeof st.total === 'number') { st.faixas.total[1] = st.total; delete st.tot
 if (!st.neg) st.neg = 'aluguel';
 st.banheiros ||= 0; st.vagas ||= 0; st.detalhe = !!st.detalhe;
 if (!st.faixas.preco) st.faixas.preco = [0, 1000000];
-if (!st.cxMod) st.cxMod = 'seguro'; if (st.cxFin === undefined) st.cxFin = 0; if (st.cxMapa === undefined) st.cxMapa = true;
+if (!st.cx) st.cx = 'junto'; st.cxSfi = !!st.cxSfi; if (st.vista === 'leilao') st.vista = 'lista'; delete st.cxMod; delete st.cxFin; delete st.cxMapa;
 const ativo = (m, id) => !!(m[id] && m[id].v);
 // a marcação do próprio anúncio vale; sem ela, herda dos ids antigos do mesmo imóvel (anúncio tirado do ar e publicado de novo)
 function marcaDe(m, x){
@@ -1023,13 +1009,31 @@ function casaBusca(x){
   clearTimeout(tb); tb = setTimeout(redesenhar, 180);
 }); }
 const cxSfi = x => /leil/i.test(x.modalidade || '');
-const cxOk = x => (st.vista === 'leilao' || st.cxMapa) && (st.cxMod === 'todos' || !cxSfi(x)) && (!st.cxFin || x.financia);
-function caixaInfo(x){
+// Caixa: só com Comprar ou Os dois; leilão SFI só se marcado
+const cxOk = x => st.neg !== 'aluguel' && st.cx !== 'sem' && (st.cxSfi || !cxSfi(x));
+const CX_MODALIDADE = {
+  'Venda Direta Online': 'Preço fixo. Leva quem primeiro registrar no site da Caixa uma proposta válida (no valor mínimo ou acima).',
+  'Venda Online': 'Disputa de lances pela internet durante alguns dias; leva o maior lance acima do valor mínimo.',
+  'Licitação Aberta': 'Concorrência com edital e data marcada; leva a maior proposta acima do valor mínimo.',
+  'Leilão SFI': 'SFI quer dizer Sistema de Financiamento Imobiliário. O imóvel era de alguém que o financiou e deixou de pagar; pela Lei 9.514/1997 a Caixa é obrigada a levá-lo a leilão público (1º e 2º leilão, com leiloeiro oficial) antes de poder vendê-lo de outro jeito. Como a retomada é recente, é comum o antigo dono ainda morar lá, e a saída dele (às vezes por ação de reintegração de posse) fica por conta de quem compra.'
+};
+const cxModalidade = x => Object.keys(CX_MODALIDADE).find(k => (x.modalidade || '').startsWith(k));
+function caixaInfo(x, aberto = false){
   if (x.fonte !== 'Caixa') return '';
   const pct = x.desconto ? ` (${String(x.desconto).replace('.', ',')}% abaixo)` : '';
-  return `<div class="cx-info"><b>${esc(x.modalidade || 'Caixa')}</b> · avaliado em ${brl(x.avaliacao || 0)}${pct} · ${x.financia ? 'aceita financiamento' : 'só à vista'}<br>
-    <span>${cxSfi(x) ? 'Leilão SFI: costuma estar ocupado e as dívidas podem ficar com o comprador. ' : ''}Ocupação e regra das dívidas: confira no anúncio. Na regra comum, o condomínio atrasado fica com o comprador até ${brl(Math.round((x.avaliacao || 0) * 0.1))} (10% da avaliação).</span>
-    ${x.url ? `<br><a href="${esc(x.url)}" target="_blank" rel="noopener">Ver na Caixa ↗</a>` : ''}</div>`;
+  const teto = brl(Math.round((x.avaliacao || 0) * 0.1)), mod = cxModalidade(x);
+  const dividas = cxSfi(x)
+    ? 'No leilão SFI, o edital costuma deixar o condomínio e o IPTU atrasados com quem arremata, sem o teto de 10% das outras modalidades. O valor não é informado: peça ao condomínio e à prefeitura antes de dar lance.'
+    : `A regra vem escrita no anúncio da Caixa e muda de imóvel para imóvel. Condomínio atrasado: na regra mais comum o comprador paga até 10% do valor de avaliação (neste imóvel, até ${teto}) e a Caixa paga o que passar disso. IPTU e outros tributos têm regra à parte: em alguns anúncios ficam todos com o comprador; em outros (como nas campanhas recentes) o comprador paga se a dívida for menor que 10% da avaliação e a Caixa paga tudo se for maior. O valor das dívidas não é informado: peça ao condomínio e à prefeitura antes de propor.`;
+  return `<div class="cx-info"><b>Caixa · ${esc(x.modalidade || '')}</b><br>Avaliado em ${brl(x.avaliacao || 0)}${pct} · ${x.financia ? 'aceita financiamento' : 'só à vista (recursos próprios)'}
+    <details${aberto ? ' open' : ''}><summary>Como funciona, dívidas e ocupação</summary><dl>
+      <dt>Modalidade</dt><dd>${esc(mod ? CX_MODALIDADE[mod] : 'Veja as regras no anúncio da Caixa.')}</dd>
+      <dt>Dívidas</dt><dd>${dividas}</dd>
+      <dt>Ocupação</dt><dd>O anúncio da Caixa diz se está ocupado ou desocupado (a planilha diária que a coleta lê não traz isso). Se estiver ocupado, a desocupação fica com o comprador.</dd>
+      <dt>Pagamento</dt><dd>${x.financia ? 'Aceita financiamento pela Caixa, além de pagamento à vista.' : 'Só à vista, com recursos próprios (sem financiamento).'}</dd>
+      <dt>Além do preço</dt><dd>ITBI (3% no Rio e em Niterói) e registro em cartório. Não há direito de arrependimento depois da proposta.</dd>
+    </dl></details>
+    ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">Ver na Caixa: ocupação e regra das dívidas ↗</a>` : ''}${CAIXA_DATA ? ` <span>· lista de ${esc(CAIXA_DATA)}</span>` : ''}</div>`;
 }
 function filtrar(){
   const regras = regrasRua();
@@ -1037,7 +1041,7 @@ function filtrar(){
     !ruaOculta(x, regras) &&
     casaBusca(x) &&
     (x.fonte === 'Caixa' ? cxOk(x) : st.fontes.includes(x.fonte) && (st.neg === 'ambos' || (x.neg || 'aluguel') === st.neg)) &&
-    (st.vista !== 'leilao' || x.fonte === 'Caixa') &&
+    (st.cx !== 'so' || st.neg === 'aluguel' || x.fonte === 'Caixa') &&
     (x.neg === 'venda' ? naFaixa('preco', x.preco) && naFaixa('condominio', x.condominio || 0)
                        : naFaixa('total', x.total) && (!st.detalhe || naFaixa('aluguel', x.aluguel) && naFaixa('condominio', x.condominio || 0))) &&
     (!st.banheiros || !x.banheiros || x.banheiros >= st.banheiros) &&   // sem banheiros informados: fica
@@ -1345,10 +1349,10 @@ function popup(x){
       </div></div><div>
       <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
       <div class="local">${esc([x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '))}${linkRua(x)}</div>
-      ${caixaInfo(x)}
       <div class="meta">${quandoTxt(x)}${x.anunciante ? ' · ' + esc(x.anunciante) : ''}</div>
       ${contato(x)}
       </div></div>
+      ${caixaInfo(x, true)}
       ${descricao(x)}
       ${tambem(x)}
       <div class="selos">${selos(x)}</div>
@@ -1647,11 +1651,11 @@ function desenharLista(){
   mostrados = 0;
   $('#grade').innerHTML = '';
   const nSem = visiveis.filter(x => x.lat == null).length;
-  $('#contLista').textContent = `${listaAtual.length.toLocaleString('pt-BR')} ${st.vista === 'leilao' ? 'imóveis da Caixa' : 'anúncios'}`;
+  $('#contLista').textContent = `${listaAtual.length.toLocaleString('pt-BR')} anúncios`;
   $('#endSemN').textContent = nSem ? ` (${nSem})` : '';
   $('#fEndereco').style.display = nSem ? '' : 'none';
   if (!nSem && st.endereco !== 'todos') { st.endereco = 'todos'; return desenharLista(); }
-  if (!listaAtual.length) { $('#grade').innerHTML = `<div class="vazio">${st.vista === 'leilao' && !CAIXA_L ? 'Carregando imóveis da Caixa…' : 'Nenhum anúncio com esses filtros.'}</div>`; return; }
+  if (!listaAtual.length) { $('#grade').innerHTML = `<div class="vazio">Nenhum anúncio com esses filtros.</div>`; return; }
   maisLista();
 }
 function maisLista(){
@@ -1670,7 +1674,7 @@ function redesenhar(){
   visiveis = filtrar();
   mapa.closePopup();
   desenharMapa();
-  if (st.vista === 'lista' || st.vista === 'leilao') { const y = $('#vistaLista').scrollTop; desenharLista(); while (mostrados < listaAtual.length && $('#vistaLista').scrollHeight - 800 < y) maisLista(); $('#vistaLista').scrollTop = y; }
+  if (st.vista === 'lista') { const y = $('#vistaLista').scrollTop; desenharLista(); while (mostrados < listaAtual.length && $('#vistaLista').scrollHeight - 800 < y) maisLista(); $('#vistaLista').scrollTop = y; }
   pintarStatus(); pintarMostrar(); pintarAtalhos(); desenharRuas(); pintarPresets();
   guardarFiltros();
 }
@@ -1678,13 +1682,9 @@ function pintarStatus(){ $('#status').textContent = `${visiveis.length.toLocaleS
 function trocarVista(v){
   st.vista = v;
   document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  const eraLeilao = $('#palco').classList.contains('leilao');
-  $('#palco').classList.toggle('lista', v === 'lista' || v === 'leilao');
-  $('#palco').classList.toggle('leilao', v === 'leilao');
+  $('#palco').classList.toggle('lista', v === 'lista');
   $('#palco').classList.toggle('sites', v === 'sites');
-  if (v === 'leilao') carregarCaixa();
-  if (v === 'leilao' || eraLeilao) { visiveis = filtrar(); pintarStatus(); }
-  if (v === 'lista' || v === 'leilao') desenharLista(); else if (v === 'mapa') setTimeout(() => { mapa.invalidateSize(); desenharMapa(); }, 0); else desenharSites();
+  if (v === 'lista') desenharLista(); else if (v === 'mapa') setTimeout(() => { mapa.invalidateSize(); desenharMapa(); }, 0); else desenharSites();
   guardarFiltros();
 }
 /* ---------- aba Sites: busca manual no que a coleta não alcança (lista conferida em 02/12/2026) ---------- */
@@ -1860,7 +1860,7 @@ function chips1(box, sel, chave, conv){
     if (chave === 'endereco') { desenharLista(); guardarFiltros(); } else redesenhar(); });
   REPINTA.push(pinta);
 }
-chips('#fNeg', 'neg', String); chips('#fCxMod', 'cxMod', String); chips('#fCxFin', 'cxFin', Number); chips('#fBanheiros', 'banheiros', Number); chips('#fVagas', 'vagas', Number);
+chips('#fNeg', 'neg', String); chips('#fCx', 'cx', String); chips('#fBanheiros', 'banheiros', Number); chips('#fVagas', 'vagas', Number);
 function pintarDetalhe(){
   document.body.dataset.det = st.detalhe ? '1' : '';
   $('#btDetalhar').textContent = st.detalhe ? 'Usar só o total ▴' : 'Separar aluguel e condomínio ▾';
@@ -2498,21 +2498,21 @@ function avisoBancarios(){
   el.querySelector('.x').onclick = () => { LS.set('bancVistos', vistos.concat(L.map(a => a.url)).slice(-300)); el.hidden = true; };
 }
 /* imóveis da Caixa: arquivo à parte (caixa.json), sempre carregado: aparecem no mapa com etiqueta azul e na aba Leilão */
-var CAIXA_L = null, CAIXA_CARREGANDO = null;
+var CAIXA_L = null, CAIXA_CARREGANDO = null, CAIXA_DATA = '';
 function carregarCaixa(){
   if (CAIXA_L || CAIXA_CARREGANDO) return CAIXA_CARREGANDO;
   CAIXA_CARREGANDO = fetch('caixa.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : {anuncios: []})
     .catch(() => ({anuncios: []})).then(c => {
       CAIXA_L = (c.anuncios || []).map(x => (x.neg = 'venda', x.fonte = 'Caixa', x));
-      $('#cxData').textContent = c.lista_caixa ? `Lista da Caixa de ${c.lista_caixa}.` : '';
+      CAIXA_DATA = c.lista_caixa || '';
       DADOS.anuncios = DADOS.anuncios.filter(x => x.fonte !== 'Caixa').concat(CAIXA_L);
       redesenhar();
     });
   return CAIXA_CARREGANDO;
 }
-$('#fCxMapa').checked = !!st.cxMapa;
-$('#fCxMapa').addEventListener('change', e => { st.cxMapa = e.target.checked; redesenhar(); });
-REPINTA.push(() => { $('#fCxMapa').checked = !!st.cxMapa; });
+$('#fCxSfi').checked = !!st.cxSfi;
+$('#fCxSfi').addEventListener('change', e => { st.cxSfi = e.target.checked; redesenhar(); });
+REPINTA.push(() => { $('#fCxSfi').checked = !!st.cxSfi; });
 /* imóveis à venda: arquivo à parte, baixado só quando a pessoa escolhe Comprar ou Os dois */
 let VENDA_L = null, VENDA_CARREGANDO = null;
 function carregarVenda(){
