@@ -41,16 +41,17 @@ a{color:inherit}
 .num{font-variant-numeric:tabular-nums}
 
 /* ---------- topo ---------- */
-.top{height:56px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--bg);position:relative;z-index:1000}
+:root{--topo:calc(56px + env(safe-area-inset-top, 0px))}
+.top{height:var(--topo);display:flex;align-items:center;gap:12px;padding:env(safe-area-inset-top, 0px) 20px 0;border-bottom:1px solid var(--line);background:var(--bg);position:relative;z-index:1000}
 .marca{font-weight:700;letter-spacing:-.01em;white-space:nowrap}
 .marca span{color:var(--ink3);font-weight:500}
 .abas{display:flex;background:var(--bg2);border-radius:999px;padding:3px}
-.abas button{padding:6px 16px;border-radius:999px;font-weight:500;color:var(--ink2)}
+.abas button{padding:6px 16px;border-radius:999px;font-weight:500;color:var(--ink)}
 .abas button span{color:var(--ink3);font-weight:500}
 .abas button.on{background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 .top .esp{flex:1}
 .status{font-size:12px;color:var(--ink3);white-space:nowrap}
-.pilula{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink2);padding:6px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+.pilula{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink);padding:6px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
 .pilula i{width:7px;height:7px;border-radius:50%;background:var(--ink3)}
 .pilula.ok i{background:var(--ok)} .pilula.err i{background:var(--warn)}
 .pilula img{width:18px;height:18px;border-radius:50%}
@@ -58,7 +59,7 @@ a{color:inherit}
 .btn-filtros{display:none;padding:6px 12px;border:1px solid var(--line);border-radius:999px;font-weight:500}
 
 /* ---------- layout ---------- */
-.app{display:grid;grid-template-columns:348px 1fr;height:calc(100vh - 56px);height:calc(100dvh - 56px)}
+.app{display:grid;grid-template-columns:348px 1fr;height:calc(100vh - var(--topo));height:calc(100dvh - var(--topo))}
 .painel{border-right:1px solid var(--line);overflow:auto;scrollbar-width:none;padding:20px;display:flex;flex-direction:column;gap:22px}
 .painel::-webkit-scrollbar{display:none}
 .fontes-todas{display:flex;gap:6px;margin:-2px 0 8px}
@@ -391,10 +392,14 @@ body.com-amp{overflow:hidden}
 .lk b.novos[hidden]{display:none}
 .preset-chips button b.novos{margin-left:5px;vertical-align:0}
 .bt-icone{margin-top:8px;font-size:12px;color:var(--ink2);text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}
-.atalhos{position:absolute;top:10px;left:10px;right:10px;z-index:800;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
-.atalhos .at{pointer-events:auto;padding:7px 12px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--ink);font-size:13px;font-weight:500;box-shadow:0 2px 8px rgba(0,0,0,.18);white-space:nowrap}
+.atalhos{position:absolute;top:10px;left:10px;right:10px;z-index:800;display:grid;grid-template-columns:repeat(3,minmax(0,168px));gap:6px;pointer-events:none}
+.atalhos .at{pointer-events:auto;height:38px;padding:0 6px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--ink);font-size:12.5px;font-weight:500;line-height:1.1;box-shadow:0 2px 8px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+.at-menu{position:absolute;z-index:850;min-width:170px;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.22);padding:5px;display:flex;flex-direction:column}
+.at-menu button{text-align:left;padding:10px 12px;border-radius:9px;font-size:14px;white-space:nowrap;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.at-menu button.on{background:var(--bg2);font-weight:600}
+.at-menu button.on::after{content:' ✓'}
 .atalhos .at.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
-.palco.lista .atalhos,.palco.sites .atalhos{display:none}
+.palco.lista .atalhos,.palco.sites .atalhos,.palco.lista .at-menu,.palco.sites .at-menu{display:none}
 .aviso-perim{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:900;background:var(--acc);color:var(--acc-ink);font-size:13px;padding:8px 14px;border-radius:999px;display:none;width:max-content;max-width:calc(100% - 20px);text-align:center}
 .perim-flut{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:1100;display:flex;gap:8px;white-space:nowrap}
 .perim-flut[hidden]{display:none}
@@ -415,10 +420,12 @@ dialog p{font-size:13px;color:var(--ink2)}
 /* ---------- celular ---------- */
 @media (max-width:820px){
   .top{padding:0 12px;gap:8px}
-  .marca span,.status{display:none}
+  .status{display:none}
+  .marca{display:flex;flex-direction:column;line-height:1.05;font-size:15px}
+  .marca span{font-size:11.5px;color:var(--ink2)}
   .btn-filtros{display:block}
   .app{grid-template-columns:1fr}
-  .painel{position:fixed;inset:56px 0 0 0;z-index:1500;background:var(--bg);border-right:0;transform:translateX(-100%);transition:transform .2s}
+  .painel{position:fixed;inset:var(--topo) 0 0 0;z-index:1500;background:var(--bg);border-right:0;transform:translateX(-100%);transition:transform .2s}
   .painel.aberto{transform:none}
   .grade{grid-template-columns:1fr;padding:8px 16px 32px;gap:24px}
   .cab-lista{padding:12px 16px 0}
@@ -537,8 +544,8 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="banc-aviso" id="bancAviso" hidden></div>
     <div id="mapa"></div>
     <div class="atalhos" id="atalhos">
-      <button type="button" class="at" id="atNeg" title="Clique para alternar: Alugar → Comprar → Os dois"></button>
-      <button type="button" class="at" id="atNovo" title="Anunciado há: qualquer data → 24 h → 3 dias → 7 dias → + de 30 dias"></button>
+      <button type="button" class="at" id="atNeg" title="Toque para alternar: Alugar → Comprar → Os dois (segure para ver as opções)"></button>
+      <button type="button" class="at" id="atNovo" title="Anunciado há: qualquer data → 24 h → 3 dias → 7 dias → + de 30 dias (segure para ver as opções)"></button>
       <button type="button" class="tg at" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos → só favoritos">◌ Vistos e não vistos</button>
     </div>
     <div class="aviso-perim" id="avisoPerim">Editando perímetro — arraste os pontos</div>
@@ -1806,8 +1813,9 @@ REPINTA.push(pintarDetalhe); pintarDetalhe(); chips('#fQuartos', 'quartos', Numb
 // botões de "Mostrar": favoritos liga/desliga; ocultos gira entre escondidos → junto com os outros → só eles
 const CICLO_OCULTO = {esconder:'mostrar', mostrar:'so', so:'esconder'};
 const CICLO_VISAO = {todos:'nao', nao:'sim', sim:'fav', fav:'todos'};
+var ROT_VISAO = {todos:'Vistos e não vistos', nao:'Só não vistos', sim:'Só vistos', fav:'★ Só favoritos'};
 function pintarMostrar(){
-  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => { b.classList.toggle('on', st.visao !== 'todos'); b.textContent = ({todos:'◌ Vistos e não vistos', nao:'◌ Só não vistos', sim:'● Só vistos', fav:'★ Só favoritos'})[st.visao]; });
+  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => { b.classList.toggle('on', st.visao !== 'todos'); b.textContent = (ROT_VISAO || {})[st.visao]; });
   const n = DADOS.anuncios.reduce((s, x) => s + (oculto(x) ? 1 : 0), 0);
   document.querySelectorAll('.tg[data-tg=oculto]').forEach(b => {
     b.classList.toggle('on', st.ocultos !== 'esconder');
@@ -1823,24 +1831,53 @@ document.addEventListener('click', e => {
 pintarMostrar();
 // atalhos no topo do mapa: mesmos filtros da lateral, sem abrir o painel
 var CICLO_NEG = {aluguel:'venda', venda:'ambos', ambos:'aluguel'};
-var ROT_NEG = {aluguel:'⇄ Alugar', venda:'⇄ Comprar', ambos:'⇄ Alugar e comprar'};
+var ROT_NEG = {aluguel:'Alugar', venda:'Comprar', ambos:'Alugar e comprar'};
 var CICLO_DATA = [0, 24, 72, 168, -720];
 var ROT_DATA = {'0':'Qualquer data', '24':'Até 24 h', '72':'Até 3 dias', '168':'Até 7 dias', '-720':'+ de 30 dias'};
 function pintarAtalhos(){
   if (!ROT_NEG) return;   // chamado antes desta parte do código rodar
   $('#atNeg').textContent = ROT_NEG[st.neg] || ROT_NEG.aluguel;
-  $('#atNovo').textContent = '◷ ' + (ROT_DATA[String(st.novo)] || ROT_DATA['0']);
+  $('#atNovo').textContent = ROT_DATA[String(st.novo)] || ROT_DATA['0'];
   $('#atNovo').classList.toggle('on', !!st.novo);
 }
-$('#atNeg').addEventListener('click', () => {
-  st.neg = CICLO_NEG[st.neg] || 'aluguel'; document.body.dataset.neg = st.neg; pintarDetalhe();
+function mudarNeg(v){
+  st.neg = v; document.body.dataset.neg = st.neg; pintarDetalhe();
   if (st.neg !== 'aluguel') carregarVenda();
   REPINTA.forEach(f => f()); redesenhar();
+}
+function mudarNovo(v){ st.novo = v; REPINTA.forEach(f => f()); redesenhar(); }
+function mudarVisao(v){ st.visao = v; pintarMostrar(); REPINTA.forEach(f => f()); redesenhar(); }
+$('#atNeg').addEventListener('click', () => mudarNeg(CICLO_NEG[st.neg] || 'aluguel'));
+$('#atNovo').addEventListener('click', () => { const i = CICLO_DATA.indexOf(Number(st.novo)); mudarNovo(CICLO_DATA[(i + 1) % CICLO_DATA.length]); });
+// segurar o atalho (ou clique direito no computador): abre a lista com todas as opções daquele botão
+var OPC_AT = {
+  atNeg: () => ({atual: st.neg, opcoes: Object.entries(ROT_NEG), escolher: mudarNeg}),
+  atNovo: () => ({atual: String(st.novo), opcoes: CICLO_DATA.map(v => [String(v), ROT_DATA[String(v)]]), escolher: v => mudarNovo(Number(v))}),
+  atVisao: () => ({atual: st.visao, opcoes: Object.entries(ROT_VISAO), escolher: mudarVisao})
+};
+$('#atalhos .tg[data-tg=novos]').id = 'atVisao';
+let menuAt = null, segurou = false;
+function fecharMenuAt(){ if (menuAt) { menuAt.remove(); menuAt = null; } }
+function abrirMenuAt(b){
+  fecharMenuAt();
+  const o = OPC_AT[b.id](), m = document.createElement('div');
+  m.className = 'at-menu';
+  m.innerHTML = o.opcoes.map(([v, r]) => `<button type="button" data-v="${v}" class="${v === o.atual ? 'on' : ''}">${r}</button>`).join('');
+  const pal = $('#palco').getBoundingClientRect(), r = b.getBoundingClientRect();
+  m.style.top = (r.bottom - pal.top + 6) + 'px';
+  m.style.left = Math.max(10, Math.min(r.left - pal.left, pal.width - 190)) + 'px';
+  m.addEventListener('click', e => { const x = e.target.closest('button'); if (!x) return; e.stopPropagation(); fecharMenuAt(); o.escolher(x.dataset.v); });
+  $('#palco').appendChild(m); menuAt = m;
+}
+document.querySelectorAll('#atalhos .at').forEach(b => {
+  let timer = null;
+  b.addEventListener('pointerdown', () => { segurou = false; clearTimeout(timer); timer = setTimeout(() => { segurou = true; if (navigator.vibrate) navigator.vibrate(10); abrirMenuAt(b); }, 450); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => clearTimeout(timer)));
+  b.addEventListener('contextmenu', e => { e.preventDefault(); clearTimeout(timer); segurou = true; abrirMenuAt(b); });
 });
-$('#atNovo').addEventListener('click', () => {
-  const i = CICLO_DATA.indexOf(Number(st.novo)); st.novo = CICLO_DATA[(i + 1) % CICLO_DATA.length];
-  REPINTA.forEach(f => f()); redesenhar();
-});
+// depois de segurar, soltar o dedo não conta como toque (não troca a opção)
+document.addEventListener('click', e => { if (segurou && e.target.closest('#atalhos .at')) { segurou = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+document.addEventListener('pointerdown', e => { if (menuAt && !e.target.closest('.at-menu') && !e.target.closest('#atalhos .at')) fecharMenuAt(); });
 REPINTA.push(pintarAtalhos); pintarAtalhos();
 // sliders de faixa: duas alças na mesma régua
 function textoFaixa(k, faixa = st.faixas[k], curto = false){
