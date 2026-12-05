@@ -2373,6 +2373,107 @@ def enviar_alertas(alugueis, vendas):
             log("Alertas: falhou um aparelho:", repr(e)[:160])
     log(f"Alertas: {n} anúncios novos ({'; '.join(linhas)}) → enviado a {ok} de {len(subs)} aparelho(s)")
 
+# ---------- imóveis da Caixa (venda direta, venda online, licitação e leilão) ----------
+# Fonte: a lista pública que a Caixa gera todo dia (planilha CSV por estado). A página de cada imóvel tem barreira
+# anti-robô (Radware), então a coleta não abre: ocupação e regras de dívida ficam para a pessoa conferir no link.
+CAIXA = DADOS / "caixa.json"
+CAIXA_CSV = "https://venda-imoveis.caixa.gov.br/listaweb/Lista_imoveis_RJ.csv"
+CAIXA_HORAS = 6
+CAIXA_GEO_POR_RODADA = 80
+CAIXA_CIDADES = {"RIO DE JANEIRO": "Rio de Janeiro", "NITEROI": "Niterói"}
+
+NOMES_CX = {sem_acento(k.replace("-", " ")): v for k, v in {**NOMES_BAIRRO, **NOMES_NITEROI}.items()}
+
+def _br_num(t):
+    t = (t or "").strip().replace(".", "").replace(",", ".")
+    try: return float(t)
+    except ValueError: return 0.0
+
+def _caixa_bairros():
+    b = set(BAIRROS_PERIM) | {sem_acento(k.replace("-", " ")) for k in NOMES_BAIRRO} | {sem_acento(k.replace("-", " ")) for k in NOMES_NITEROI}
+    return b
+
+def coletar_caixa(t, forcar=False):
+    import csv
+    antigo = carregar(CAIXA, {})
+    if not forcar and antigo.get("lido") and t - datetime.fromisoformat(antigo["lido"]) < timedelta(hours=CAIXA_HORAS):
+        return
+    # identifica-se como programa (a Caixa entrega a planilha assim); se vier a tela anti-robô, não insiste
+    r = urllib.request.urlopen(urllib.request.Request(CAIXA_CSV, headers={"User-Agent": "amsa-imoveis/1.0 (lista publica de imoveis)"}), timeout=90)
+    if "perfdrive" in r.geturl() or "csv" not in CAIXA_CSV or "html" in (r.headers.get("content-type") or ""):
+        log("Caixa: a lista pediu verificação anti-robô; fica a leitura anterior"); return
+    txt = r.read().decode("latin1")
+    linhas = txt.splitlines()
+    m = re.search(r"(\d{2}/\d{2}/\d{4})", txt[:400])
+    bairros_ok, cache = _caixa_bairros(), carregar(GEOCACHE, {})
+    velhos = antigo.get("itens") or {}
+    itens, geo_novas = {}, 0
+    for x in csv.reader(linhas[2:], delimiter=";"):
+        x = [c.strip() for c in x]
+        if len(x) < 12 or not x[0].isdigit(): continue
+        cidade = CAIXA_CIDADES.get(x[2])
+        if not cidade: continue
+        desc = x[9]
+        tipo = desc.split(",")[0].strip()
+        if tipo not in ("Apartamento", "Casa"): continue
+        bairro = re.sub(r"\s*\(.*?\)", "", x[3]).strip()
+        bairro = NOMES_CX.get(sem_acento(bairro), bairro.title())
+        if sem_acento(bairro) not in bairros_ok: continue
+        num_ = x[0]
+        area = re.search(r"([\d.]+) de .rea privativa", desc); area = float(area.group(1)) if area else 0
+        if area < 5:
+            a2 = re.search(r"([\d.]+) de .rea total", desc); area = float(a2.group(1)) if a2 and float(a2.group(1)) >= 5 else 0
+        qt = re.search(r"(\d+)\s*qto", desc); vg = re.search(r"(\d+)\s*vaga", desc)
+        end = re.sub(r"\s+", " ", x[4]).strip(" ,")
+        rua = re.split(r",\s*(?:apto|apt|ap|cs|casa|bl|lt|qd|unid|lote|sala)\b", end, flags=re.I)[0]
+        rua = re.sub(r",?\s*N\.\s*(SN|S/N)?", lambda mm: "" if mm.group(1) else ",", rua).strip(" ,")
+        rua = re.sub(r"\s*,\s*", ", ", rua)
+        v = velhos.get(num_) or {}
+        it = {"id": f"cx-{num_}", "fonte": "Caixa", "neg": "venda", "tipo": tipo, "anunciante": "Caixa",
+              "preco": _br_num(x[5]), "avaliacao": _br_num(x[6]), "desconto": _br_num(x[7].replace(".", ",")) if x[7] else 0,
+              "financia": x[8].lower().startswith("s"), "modalidade": x[10], "url": x[11],
+              "aluguel": 0, "total": 0, "condominio": 0, "area": area,
+              "quartos": int(qt.group(1)) if qt else 0, "vagas": int(vg.group(1)) if vg else 0,
+              "bairro": bairro.title(), "cidade": cidade, "endereco": rua.title(), "end_completo": end.title(),
+              "fotos": [f"https://venda-imoveis.caixa.gov.br/fotos/F{num_}21.jpg"],
+              "titulo": f"{tipo} · {x[10]}", "descricao": desc,
+              "primeiro": v.get("primeiro") or iso(t), "inicial": v.get("inicial", not velhos)}
+        if v.get("preco") and v["preco"] != it["preco"]: it["preco_anterior"] = v["preco"]
+        elif v.get("preco_anterior"): it["preco_anterior"] = v["preco_anterior"]
+        # localização: a rua com número; senão o centro do bairro (aproximado)
+        if v.get("lat") is not None and v.get("geo_end") == rua:
+            it.update(lat=v["lat"], lng=v["lng"], aprox=v.get("aprox", True), geo_end=rua)
+        else:
+            chave = f"{sem_acento(rua + ', ' + it['bairro'])}|{sem_acento(cidade)}"
+            if chave not in cache and geo_novas < CAIXA_GEO_POR_RODADA:
+                geo_novas += 1; geocodificar(f"{rua}, {it['bairro']}", cidade, cache)
+            ponto, centro = cache.get(chave), geocodificar(it["bairro"], cidade, cache)
+            if ponto and centro and abs(ponto[0] - centro[0]) < 0.03 and abs(ponto[1] - centro[1]) < 0.03:
+                it.update(lat=ponto[0], lng=ponto[1], aprox=False, geo_end=rua)
+            elif centro:
+                dy, dx = _jitter(it["id"])
+                it.update(lat=centro[0] + dy, lng=centro[1] + dx, aprox=True, geo_end=rua if chave in cache else None)
+        itens[num_] = it
+    salvar(GEOCACHE, cache)
+    if not itens and velhos:
+        log("Caixa: lista veio vazia; mantenho a anterior"); return
+    from collections import Counter
+    salvar(CAIXA, {"lido": iso(t), "gerada": m.group(1) if m else "", "inicial": not velhos, "itens": itens})
+    log(f"Caixa: {len(itens)} imóveis nos bairros da busca ({geo_novas} endereços novos no mapa);", dict(Counter(i["modalidade"] for i in itens.values())))
+
+def gerar_caixa(perim, t):
+    d = carregar(CAIXA, {})
+    cv = ["id", "fonte", "url", "lat", "lng", "aprox", "neg", "inicial", "preco", "preco_anterior", "avaliacao", "desconto", "financia", "modalidade",
+          "area", "quartos", "vagas", "bairro", "cidade", "endereco", "end_completo", "titulo", "descricao", "fotos", "primeiro", "tipo", "anunciante"]
+    saida = []
+    for v in (d.get("itens") or {}).values():
+        if v.get("lat") is not None and perim and not no_perimetro(v["lat"], v["lng"], perim, 300 if not v.get("aprox") else 900): continue
+        e = {k: v[k] for k in cv if v.get(k) not in (None, "", [])}
+        saida.append(e)
+    (SITE / "caixa.json").write_text(json.dumps({"gerado": iso(t), "lista_caixa": d.get("gerada", ""), "anuncios": saida},
+                                                 ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    log(f"Caixa no site: {len(saida)} imóveis dentro do perímetro")
+
 def gerar_site(estado, meta):
     t = agora()
     lim_olx = t - timedelta(hours=OLX_VALIDADE_HORAS)
@@ -2460,6 +2561,10 @@ def gerar_site(estado, meta):
     except Exception as e:
         log("Sites (novos por link): falhou:", repr(e)[:150])
     try:
+        gerar_caixa(perim, t)
+    except Exception as e:
+        log("Caixa (site): falhou:", repr(e)[:150])
+    try:
         enviar_alertas(lista, vendas_g)
     except Exception as e:
         log("Alertas: falhou:", repr(e)[:150])
@@ -2523,7 +2628,7 @@ def publicar():
     if not (PUBLICAR / ".git").exists():
         log("Publicação: pasta publicar/ não configurada; pulando")
         return
-    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json",
+    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json",
                  "sw.js", "manifest.json", "icone-180.png", "icone-192.png", "icone-512.png"):
         if (SITE / nome).exists():
             shutil.copyfile(SITE / nome, PUBLICAR / nome)
@@ -2706,6 +2811,10 @@ def main():
         except Exception as e:
             log("Venda falhou:", repr(e)[:200])
     meta["venda_parte"] = (meta.get("venda_parte", 0) + 1) % VENDA_PARTES
+    try:
+        coletar_caixa(t, forcar="--caixa" in sys.argv)
+    except Exception as e:
+        log("Caixa falhou:", repr(e)[:200])
     ler_bancarios(meta, t)
     salvar(ESTADO, estado)
     salvar(META, meta)
