@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icone-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Amsa imóveis">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -450,6 +452,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <h3>Meus filtros salvos</h3>
       <div class="presets" id="presets"></div>
       <button type="button" class="bt-icone" id="btIcone" hidden>Mostrar o número de novos no ícone do app</button>
+      <button type="button" class="bt-icone" id="btAlerta" hidden></button>
     </div>
     <div class="grupo">
       <h3>Imóveis para</h3>
@@ -776,6 +779,7 @@ const Nuvem = {
       }, () => this.marcar('err', 'sem acesso', u.photoURL));
       LS.set('memoria', MEM);
       this.registrarUso();
+      publicarAlertasDepois(); pintarAlerta();
       aplicarPrefsDaNuvem(); atualizarSites();
       desenharPerimetro(); desenharAreas(); redesenhar();
       this.marcar('ok', (u.displayName || u.email || 'conectado').split(' ')[0], u.photoURL);
@@ -2166,6 +2170,7 @@ function nomeSugerido(){
 function gravarPreset(id, mudancas){
   MEM.presets[id] = Object.assign({id, x:false}, MEM.presets[id], mudancas, {t: Date.now()});
   LS.set('memoria', MEM); Nuvem.marcacao('presets', {[id]: MEM.presets[id]});
+  publicarAlertasDepois();
 }
 // anúncios novos por filtro salvo: o que a coleta viu depois da última vez que a pessoa abriu aquele filtro
 // (a visita fica em MEM.visitas['preset__<id>'], sincronizada como as visitas da aba Sites)
@@ -2216,9 +2221,61 @@ function pintarIcone(out){
 $('#btIcone').addEventListener('click', () => {
   Notification.requestPermission().then(() => { cacheNovos.k = null; pintarPresets(); });
 });
+/* ---------- alertas no celular (Web Push): a coleta compara os filtros salvos a cada hora e avisa ---------- */
+const VAPID_PUB = 'BNLCOvAXLvSwvcBUXb7LGVlY5BTkbWymh6TL4ct5Vp71Qcz8smBGud9dTQ_10PUFAn8s6VAGUNYvoUp9JqK7hnE';
+let SW = null;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(r => { SW = r; pintarAlerta(); }).catch(() => {});
+const podeAlerta = () => 'serviceWorker' in navigator && 'PushManager' in window && !!window.Notification;
+const ehIphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+async function pintarAlerta(){
+  const b = $('#btAlerta');
+  if (!podeAlerta()) {   // no iPhone, só o app da tela inicial recebe alerta
+    b.hidden = !ehIphone; b.disabled = true;
+    b.textContent = 'Alertas: abra pelo ícone da tela inicial (no Safari o iPhone não deixa)'; return;
+  }
+  const sub = SW && await SW.pushManager.getSubscription().catch(() => null);
+  b.hidden = false; b.disabled = false;
+  b.textContent = sub && Notification.permission === 'granted' ? '🔔 Alertas de novos ligados neste aparelho (toque para desligar)' : '🔕 Ligar alertas de anúncios novos dos filtros salvos';
+}
+const b64u = t => { const p = '='.repeat((4 - t.length % 4) % 4), r = atob((t + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+$('#btAlerta').addEventListener('click', async () => {
+  if (!SW) return;
+  if (!Nuvem.user) { toast('Entre na conta (botão no topo) para ligar os alertas'); return; }
+  const atual = await SW.pushManager.getSubscription().catch(() => null);
+  if (atual && Notification.permission === 'granted') {
+    await publicarAlertas({del: atual.endpoint}); await atual.unsubscribe().catch(() => {});
+    toast('Alertas desligados neste aparelho'); pintarAlerta(); return;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { toast('Sem permissão de notificação: libere nos ajustes do aparelho'); pintarAlerta(); return; }
+  try {
+    const sub = atual || await SW.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(VAPID_PUB)});
+    await publicarAlertas({add: sub.toJSON()});
+    toast('Alertas ligados: a coleta avisa quando surgir anúncio novo nos filtros salvos');
+  } catch (e) { toast('Não consegui ligar os alertas: ' + (e.message || e)); }
+  cacheNovos.k = null; pintarPresets(); pintarAlerta();
+});
+// a coleta (sem login) lê esta cópia no documento público: aparelhos inscritos, filtros salvos e ruas ocultas
+async function publicarAlertas(mud){
+  if (!Nuvem.user || !Nuvem.refPub) return;
+  try {
+    const snap = await Nuvem.refPub.get();
+    let a = {}; try { a = JSON.parse((snap.exists && snap.data().alertas) || '{}'); } catch (_) {}
+    let subs = a.subs || [];
+    if (mud && mud.add) subs = subs.filter(x => x.endpoint !== mud.add.endpoint).concat([mud.add]).slice(-6);
+    if (mud && mud.del) subs = subs.filter(x => x.endpoint !== mud.del);
+    if (!subs.length && !mud) return;   // nenhum aparelho recebe alerta: nada a publicar
+    const presets = {};
+    listaPresets().forEach(p => presets[p.id] = {nome: p.nome, d: p.d, visto: MEM.visitas['preset__' + p.id] || 0});
+    await Nuvem.refPub.set({alertas: JSON.stringify({subs, presets, ruas: regrasRua(), t: Date.now()})}, {merge: true});
+  } catch (e) { console.warn('alertas', e); }
+}
+let tAlertas = null;
+const publicarAlertasDepois = () => { clearTimeout(tAlertas); tAlertas = setTimeout(() => publicarAlertas(), 3000); };
 function marcarPresetVisto(id){
   const kv = 'preset__' + id, t = Date.now();
   MEM.visitas[kv] = t; LS.set('memoria', MEM); Nuvem.marcacao('visitas', {[kv]: t});
+  publicarAlertasDepois();
 }
 function pintarPresets(){
   const box = $('#presets');

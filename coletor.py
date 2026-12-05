@@ -2272,6 +2272,107 @@ def novos_por_link(alugueis, vendas):
         saida[chave] = sorted(lst, key=lambda p: -p[1])[:200]
     return saida
 
+# ---------- alertas no celular (Web Push) ----------
+# A página grava em publico/perimetro.alertas: aparelhos inscritos, filtros salvos (com a última vez que cada um foi aberto)
+# e ruas ocultas. A cada rodada: anúncio que passa num filtro salvo e que a coleta viu depois do último aviso → alerta.
+# O número no ícone = anúncios novos (sem repetir) desde a última vez que a pessoa abriu cada filtro.
+ALERTAS = DADOS / "alertas.json"
+LIM_FAIXA = {"total": 15000, "aluguel": 15000, "condominio": 4000, "area": 300, "preco": 1000000}
+_TIPOS_RUA = {"r": "rua", "rua": "rua", "av": "avenida", "avenida": "avenida", "tv": "travessa", "trav": "travessa", "travessa": "travessa",
+              "al": "alameda", "alameda": "alameda", "est": "estrada", "estr": "estrada", "estrada": "estrada", "praca": "praca",
+              "pca": "praca", "pc": "praca", "ladeira": "ladeira", "lad": "ladeira"}
+_ABREV_RUA = {"prof": "professor", "gen": "general", "cel": "coronel", "mal": "marechal", "alm": "almirante", "sen": "senador",
+              "dep": "deputado", "pres": "presidente", "visc": "visconde", "mq": "marques", "eng": "engenheiro", "cap": "capitao",
+              "ten": "tenente", "sto": "santo", "sta": "santa"}
+
+def _partes_rua(end):
+    p = re.sub(r"[^a-z0-9 ]+", " ", re.split(r",| - ", sem_acento(end))[0]).split()
+    tipo = _TIPOS_RUA[p.pop(0)] if len(p) > 1 and p[0] in _TIPOS_RUA else ""
+    while len(p) > 1 and re.fullmatch(r"\d+|n|no|numero", p[-1]): p.pop()
+    return tipo, " ".join(_ABREV_RUA.get(w, w) for w in p if w not in ("dr", "dra", "doutor", "doutora"))
+
+def _tnovo(v):
+    t = v.get("desde") or v.get("primeiro")
+    return _ts(t) * 1000 if t else 0
+
+def _passa_preset(v, d, venda, perim_sel, ruas):
+    fx = d.get("faixas") or {}
+    def faixa(k, x):
+        a, b = (fx.get(k) or [0, LIM_FAIXA[k]])[:2]
+        return x >= a and (b >= LIM_FAIXA[k] or x <= b)
+    if d.get("fontes") and v.get("fonte") not in d["fontes"]: return False
+    if venda:
+        if not (faixa("preco", v.get("preco") or 0) and faixa("condominio", v.get("condominio") or 0)): return False
+    else:
+        if not faixa("total", v.get("total") or 0): return False
+        if d.get("detalhe") and not (faixa("aluguel", v.get("aluguel") or 0) and faixa("condominio", v.get("condominio") or 0)): return False
+    if d.get("banheiros") and v.get("banheiros") and v["banheiros"] < d["banheiros"]: return False
+    if d.get("vagas") and (v.get("vagas") or 0) < d["vagas"]: return False
+    if v.get("area") and not faixa("area", v["area"]): return False
+    if d.get("tipo", "todos") != "todos" and (v.get("tipo") or "Apartamento") != d["tipo"]: return False
+    if d.get("quartos") and v.get("quartos") and v["quartos"] < d["quartos"]: return False
+    if ruas and v.get("endereco"):
+        tipo, nome = _partes_rua(v["endereco"]); cid = sem_acento(v.get("cidade"))
+        if any(nome == r.get("nome") and (not r.get("c") or cid == r["c"]) and (not r.get("tipo") or not tipo or tipo == r["tipo"]) for r in ruas):
+            return False
+    if perim_sel and v.get("lat") is not None and not no_perimetro(v["lat"], v["lng"], perim_sel, margem_de(v)): return False
+    return True
+
+def enviar_alertas(alugueis, vendas):
+    chave = os.environ.get("VAPID_PRIVATE", "").strip()
+    pid = (carregar(CONFIG, {}).get("firebase") or {}).get("projectId")
+    if not chave or not pid: return
+    try:
+        doc = http_json(f"https://firestore.googleapis.com/v1/projects/{pid}/databases/(default)/documents/publico/perimetro", tentativas=2)
+        a = json.loads(((doc.get("fields") or {}).get("alertas") or {}).get("stringValue") or "{}")
+    except Exception as e:
+        log("Alertas: não consegui ler os filtros salvos:", repr(e)[:120]); return
+    subs, presets, ruas = a.get("subs") or [], a.get("presets") or {}, a.get("ruas") or []
+    if not subs or not presets: return
+    perim = carregar(PERIM_CACHE, None) or {}
+    est = carregar(ALERTAS, {}); enviado = est.setdefault("enviado", {})
+    agora_ms = int(agora().timestamp() * 1000)
+    linhas, novos_ids, icone = [], set(), set()
+    for pid_, p in presets.items():
+        try: d = json.loads(p.get("d") or "{}")
+        except ValueError: continue
+        ultimo = enviado.get(pid_)
+        enviado[pid_] = agora_ms
+        if ultimo is None or d.get("visao") in ("sim", "fav") or d.get("soFav"):   # 1ª vez só marca a base; "só vistos/favoritos" não tem novo
+            continue
+        perim_sel = None
+        if d.get("perim") and d.get("areas"):
+            perim_sel = {"type": "FeatureCollection", "features": [f for f in perim.get("features") or [] if (f.get("properties") or {}).get("id") in d["areas"]]}
+            if not perim_sel["features"]: perim_sel = None
+        neg = d.get("neg") or "aluguel"
+        itens = ([(v, False) for v in alugueis] if neg != "venda" else []) + ([(v, True) for v in vendas] if neg != "aluguel" else [])
+        visto = p.get("visto") or 0
+        desde_visto = [v for v, vd in itens if _tnovo(v) > max(visto, 1) and _passa_preset(v, d, vd, perim_sel, ruas)]
+        icone |= {v["id"] for v in desde_visto}
+        novos = [v for v in desde_visto if _tnovo(v) > ultimo]
+        if novos:
+            linhas.append(f"{p.get('nome') or 'Filtro'} +{len(novos)}"); novos_ids |= {v["id"] for v in novos}
+    for k in list(enviado):
+        if k not in presets: del enviado[k]
+    salvar(ALERTAS, est)
+    if not novos_ids:
+        log("Alertas: nenhum anúncio novo nos filtros salvos"); return
+    n = len(novos_ids)
+    corpo = json.dumps({"titulo": f"{n} anúncio{'s' if n > 1 else ''} novo{'s' if n > 1 else ''} nos seus filtros",
+                        "texto": " · ".join(linhas), "badge": len(icone), "url": "https://amsa2diop.github.io/mapa-alugueis/"}, ensure_ascii=False)
+    try:
+        from pywebpush import webpush, WebPushException
+    except ImportError:
+        log("Alertas: pywebpush não instalado"); return
+    ok = 0
+    for s in subs:
+        try:
+            webpush(s, corpo, vapid_private_key=chave, vapid_claims={"sub": "https://amsa2diop.github.io"}, ttl=6 * 3600)
+            ok += 1
+        except Exception as e:
+            log("Alertas: falhou um aparelho:", repr(e)[:160])
+    log(f"Alertas: {n} anúncios novos ({'; '.join(linhas)}) → enviado a {ok} de {len(subs)} aparelho(s)")
+
 def gerar_site(estado, meta):
     t = agora()
     lim_olx = t - timedelta(hours=OLX_VALIDADE_HORAS)
@@ -2358,6 +2459,10 @@ def gerar_site(estado, meta):
         (SITE / "sites_novos.json").write_text(json.dumps({"gerado": iso(t), "links": novos_por_link(lista, vendas_g)}, separators=(",", ":")), encoding="utf-8")
     except Exception as e:
         log("Sites (novos por link): falhou:", repr(e)[:150])
+    try:
+        enviar_alertas(lista, vendas_g)
+    except Exception as e:
+        log("Alertas: falhou:", repr(e)[:150])
     for v in vendas_g:
         e = {k: v[k] for k in cv if v.get(k) not in (None, "", False, [])}
         fotos, desc = (v.get("fotos") or [])[:FOTOS_VENDA], re.sub(r"\s+\n", "\n", (v.get("descricao") or "")).strip()
@@ -2418,7 +2523,8 @@ def publicar():
     if not (PUBLICAR / ".git").exists():
         log("Publicação: pasta publicar/ não configurada; pulando")
         return
-    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json"):
+    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json",
+                 "sw.js", "manifest.json", "icone-180.png", "icone-192.png", "icone-512.png"):
         if (SITE / nome).exists():
             shutil.copyfile(SITE / nome, PUBLICAR / nome)
     for pasta in ("det", "detv"):
