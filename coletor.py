@@ -2742,6 +2742,95 @@ def _passa_preset(v, d, venda, perim_sel, ruas):
     if perim_sel and v.get("lat") is not None and not no_perimetro(v["lat"], v["lng"], perim_sel, margem_de(v)): return False
     return True
 
+# ---------- etiquetas de oportunidade (espelho do index.html: etiquetas(), descLocal(), poolRef()) ----------
+# Sua cara: 2 de 3 (70 m²+, condomínio R$ 300–700, palavra no texto). Preço abaixo: R$/m² contra vizinhos parecidos
+# (500 m, área ±30%, condomínio ±40%; senão 1 km; senão 500 m sem condomínio; senão o bairro), e a etiqueta vai para os
+# 25% da lista do filtro mais abaixo (nunca menos de 10%). Negociável: 3+ meses no ar com data conhecida ou baixou o preço.
+_PALAVRAS_OP = [r"\btacos?\b", r"janel(ao|oes)|janelas (amplas|grandes)|janela ampla", r"varand",
+                r"sem elevador|nao (tem|possui) elevador|\bescadas?\b(?! (de incendio|rolante))", r"pe[- ]direito",
+                r"\boriginal|predio antigo|classico|art deco|anos (40|50|60|70)"]
+
+def _valor_op(v, venda): return (v.get("preco") if venda else v.get("total")) or 0
+
+def _mediana(l):
+    l = sorted(l); h = len(l) // 2
+    return l[h] if len(l) % 2 else (l[h - 1] + l[h]) / 2
+
+class _MercadoOp:
+    """Grade de vizinhos e medianas por bairro para comparar o R$/m²."""
+    def __init__(self, itens):
+        self.g, bairro = {}, {}
+        for v, vd in itens:
+            a, val = v.get("area") or 0, _valor_op(v, vd)
+            if v.get("fonte") == "Caixa" or a < 20 or not val: continue
+            tipo = v.get("tipo") or "Apartamento"
+            if v.get("bairro"):
+                for k in self._chaves(v, vd): bairro.setdefault(k, []).append(val / a)
+            if v.get("lat") is None or v.get("aprox"): continue
+            self.g.setdefault((vd, tipo, int(v["lat"] // 0.005), int(v["lng"] // 0.005)), []).append((v, val / a))
+        self.bairro = {k: _mediana(l) for k, l in bairro.items() if len(l) >= 6}
+    @staticmethod
+    def _porte(a): return "a" if a < 60 else "b" if a < 100 else "c" if a < 150 else "d"
+    @staticmethod
+    def _faixa_cond(c): return None if not c else "c0" if c < 500 else "c1" if c < 900 else "c2" if c < 1500 else "c3"
+    def _chaves(self, v, vd):
+        # do mais parecido ao mais geral, como refDe() da página: bairro+porte+condomínio → bairro+condomínio → bairro+porte → bairro
+        b = (vd, sem_acento(v.get("cidade")), sem_acento(v.get("bairro")), v.get("tipo") or "Apartamento")
+        p, c = self._porte(v["area"]), self._faixa_cond(v.get("condominio"))
+        return [k for k in (c and b + (p, c), c and b + (c,), b + (p,), b) if k]
+    def _vizinhos(self, v, vd, raio, com_cond):
+        tipo, cy, cx, n = v.get("tipo") or "Apartamento", int(v["lat"] // 0.005), int(v["lng"] // 0.005), -(-raio // 500)
+        ids, out = {v["id"], *(v.get("iguais") or [])}, []
+        for i in range(-n, n + 1):
+            for j in range(-n, n + 1):
+                for y, pm in self.g.get((vd, tipo, cy + i, cx + j), ()):
+                    if y["id"] in ids or abs(y["area"] / v["area"] - 1) > 0.3: continue
+                    dy, dx = (y["lat"] - v["lat"]) * 111e3, (y["lng"] - v["lng"]) * 102e3
+                    if dy * dy + dx * dx > raio * raio: continue
+                    if com_cond and not (y.get("condominio") and abs(y["condominio"] / v["condominio"] - 1) <= 0.4): continue
+                    out.append(pm)
+        return out
+    def desconto(self, v, vd):
+        a, val = v.get("area") or 0, _valor_op(v, vd)
+        if a < 20 or not val: return None
+        md = None
+        if v.get("lat") is not None and not v.get("aprox"):
+            for raio, cc in ((500, True), (1000, True), (500, False)):
+                if cc and not v.get("condominio"): continue
+                l = self._vizinhos(v, vd, raio, cc)
+                if len(l) >= 6: md = _mediana(l); break
+        if md is None and v.get("bairro"):
+            md = next((self.bairro[k] for k in self._chaves(v, vd) if k in self.bairro), None)
+        if not md: return None
+        d = 1 - val / a / md
+        return None if d > 0.6 else d
+
+def _etiquetas_op(v, vd, mercado, corte):
+    tags = set()
+    txt = sem_acento(" ".join(str(v.get(k) or "") for k in ("titulo", "desc", "desc_mais")))
+    c = v.get("condominio") or 0
+    if ((v.get("area") or 0) >= 70) + (300 <= c <= 700) + any(re.search(r, txt) for r in _PALAVRAS_OP) >= 2: tags.add("cara")
+    d = mercado.desconto(v, vd)
+    if d is not None and d >= corte: tags.add("preco")
+    antigo = v.get("inicial") or v.get("velho")
+    t = v.get("desde") or v.get("criado") or v.get("primeiro")
+    sem_data = not v.get("criado") and not v.get("desde") and antigo
+    meses = 0 if sem_data or not t else (agora().timestamp() - _ts(t)) / 86400 / 30
+    baixou = (v.get("preco_anterior") and (v.get("preco") or 0) < v["preco_anterior"]) or (v.get("total_anterior") and (v.get("total") or 0) < v["total_anterior"])
+    if meses >= 3 or baixou: tags.add("negociar")
+    return tags
+
+def _filtro_oport(d, itens_preset, mercado):
+    """Devolve uma função v,vd → passa? para "Mostrar: Oportunidades" (etiquetas escolhidas e quantas precisa ter)."""
+    ds = sorted((x for x in (mercado.desconto(v, vd) for v, vd in itens_preset) if x is not None), reverse=True)
+    corte = max(0.1, ds[int(len(ds) * 0.25)]) if len(ds) >= 8 else 0.1
+    quais = d.get("opTags") or ["cara", "preco", "negociar"]
+    modo = d.get("opModo") or "qualquer"
+    def passa(v, vd):
+        n = len(_etiquetas_op(v, vd, mercado, corte) & set(quais))
+        return n == len(quais) if modo == "todas" else n >= min(2, len(quais)) if modo == "duas" else n >= 1
+    return passa
+
 def enviar_alertas(alugueis, vendas):
     chave = os.environ.get("VAPID_PRIVATE", "").strip()
     pid = (carregar(CONFIG, {}).get("firebase") or {}).get("projectId")
@@ -2757,6 +2846,7 @@ def enviar_alertas(alugueis, vendas):
     est = carregar(ALERTAS, {}); enviado = est.setdefault("enviado", {})
     agora_ms = int(agora().timestamp() * 1000)
     linhas, novos_ids, icone = [], set(), set()
+    mercado = None
     for pid_, p in presets.items():
         try: d = json.loads(p.get("d") or "{}")
         except ValueError: continue
@@ -2772,6 +2862,11 @@ def enviar_alertas(alugueis, vendas):
         itens = ([(v, False) for v in alugueis] if neg != "venda" else []) + ([(v, True) for v in vendas] if neg != "aluguel" else [])
         visto = p.get("visto") or 0
         desde_visto = [v for v, vd in itens if _tnovo(v) > max(visto, 1) and _passa_preset(v, d, vd, perim_sel, ruas)]
+        if d.get("visao") == "oport" and desde_visto:   # "Mostrar: Oportunidades": só o que tem as etiquetas escolhidas
+            if mercado is None: mercado = _MercadoOp([(v, False) for v in alugueis] + [(v, True) for v in vendas])
+            vd_de = {v["id"]: vd for v, vd in itens}
+            passa = _filtro_oport(d, [(v, vd) for v, vd in itens if _passa_preset(v, d, vd, perim_sel, ruas)], mercado)
+            desde_visto = [v for v in desde_visto if passa(v, vd_de[v["id"]])]
         icone |= {v["id"] for v in desde_visto}
         novos = [v for v in desde_visto if _tnovo(v) > ultimo]
         if novos:
