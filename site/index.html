@@ -309,6 +309,7 @@ body.com-amp{overflow:hidden}
 .selo{font-size:11px;font-weight:500;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--ink2)}
 .selo.novo{border-color:var(--ok);color:var(--ok)}
 .selo.baixa{border-color:var(--warn);color:var(--warn)}
+.selo.nota{border-color:var(--acc,#6b4fbb);color:var(--acc,#6b4fbb);font-weight:600;white-space:normal}
 .selo.oport{border-color:var(--ok,#1a7f37);color:var(--ok,#1a7f37);font-weight:600}
  .acoes{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
 .linha-preco{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -533,7 +534,9 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="grupo">
       <h3>Oportunidades</h3>
       <div class="chips" id="fOport"><button data-v="0">Todos</button><button data-v="10">10%+ abaixo do bairro</button><button data-v="20">20%+ abaixo</button><button data-v="baixou">Baixou o preço</button></div>
-      <div class="nota">Compara o R$/m² com a mediana do mesmo bairro, tipo, negócio e porte, usando tudo o que foi coletado ali (bairros com 8+ anúncios; mais de 60% abaixo costuma ser erro e fica de fora). Combine com “Anunciado + de 3 meses” para achar imóvel parado e barato.</div>
+      <div class="rot-sub">Meu perfil <small>(ligue quantos quiser)</small></div>
+      <div class="chips" id="fPerfil"><button data-v="amplo">Amplo (40+ m² por quarto)</button><button data-v="cond">Condomínio até R$ 700</button><button data-v="charme">Taco, varanda ou janelão</button><button data-v="antigo">Prédio antigo ou sem elevador</button></div>
+      <div class="nota">“Abaixo do bairro” compara o R$/m² com a mediana do mesmo bairro, tipo, negócio e porte (bairros com 8+ anúncios; mais de 60% abaixo costuma ser erro e fica de fora). Taco, varanda, janelão, prédio antigo e sem elevador vêm do texto do anúncio, que só cerca de 1 em cada 5 traz: quem não escreve não aparece nesses dois botões. Para ver todos em ordem, use na lista “Nota: para o meu perfil”.</div>
     </div>
     <div class="grupo">
       <h3>Mostrar</h3>
@@ -598,6 +601,8 @@ dialog p{font-size:13px;color:var(--ink2)}
           <option value="m2">Menor R$/m²</option>
           <option value="area">Maior área</option>
           <option value="desconto">Mais abaixo do m² do bairro</option>
+          <option value="notaPerfil">Nota: para o meu perfil</option>
+          <option value="notaGeral">Nota: oportunidade geral</option>
         </select>
       </div>
       <div class="grade" id="grade"></div>
@@ -1070,7 +1075,7 @@ function filtrar(){
     (st.tipo === 'todos' || (x.tipo || 'Apartamento') === st.tipo) &&
     (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
     (!st.novo || naData(x, st.novo)) &&
-    naOport(x) &&
+    naOport(x) && naPerfil(x) &&
     (st.visao === 'todos' || (st.visao === 'fav' ? fav(x) : (st.visao === 'sim') === aberto(x))) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
     (x.fonte !== 'Imobiliárias' || !st.agOff.includes(x.anunciante)) &&
     (st.ocultos === 'mostrar' || (st.ocultos === 'so') === oculto(x)) &&
@@ -1122,6 +1127,55 @@ function naOport(x){
   if (st.oport === 'baixou') return !!baixou(x);
   const d = desconto(x); return d != null && d >= Number(st.oport) / 100;
 }
+/* ---------- nota de oportunidade (0 a 100) ----------
+   geral: 65% preço (R$/m² abaixo do bairro) + 35% negociação (tempo no ar, baixou o preço)
+   perfil: 60% perfil + 25% preço + 15% negociação; perfil = 40% amplo + 30% condomínio + 30% texto */
+const lim = v => Math.max(0, Math.min(1, v));
+const PALAVRAS = [   // [rótulo, expressão no texto sem acento, peso]
+  ['taco', /\btacos?\b/, 0.45], ['janelão', /janel(ao|oes)|janelas (amplas|grandes)|janela ampla/, 0.35],
+  ['varanda', /varand/, 0.25], ['sem elevador', /sem elevador|nao (tem|possui) elevador/, 0.3],
+  ['pé-direito alto', /pe[- ]direito/, 0.3], ['prédio antigo', /\boriginal|predio antigo|classico|art deco|anos (40|50|60|70)/, 0.3],
+  ['para reformar', /reform(ar|a-se)|precisa de reforma|para reforma|necessita de reforma/, 0.1]];
+function perfilDe(x){
+  if (x._pf) return x._pf;
+  const m = [], q = x.quartos, a = x.area;
+  const mq = a && q ? a / q : null;
+  const amplo = mq ? lim((mq - 25) / 20) : a ? lim((a - 60) / 50) : 0;
+  if (mq && mq >= 40) m.push(Math.round(mq) + ' m²/quarto');
+  const c = x.condominio || 0;
+  const cond = !c ? 0.3 : c <= 700 ? (c >= 300 ? 1 : 0.7) : lim(1 - (c - 700) / 400);
+  if (c && c <= 700) m.push('cond. ' + brl(c));
+  const t = normTxt([x.titulo, x.desc, x.desc_mais].filter(Boolean).join(' '));
+  let txt = 0; const achou = [];
+  for (const [r, re, w] of PALAVRAS) if (re.test(t)) { txt += w; achou.push(r); }
+  m.push(...achou);
+  const has = r => achou.includes(r);
+  x._pf = {amplo, cond, txt: lim(txt), perfil: 0.4 * amplo + 0.3 * cond + 0.3 * lim(txt), motivos: m,
+           charme: has('taco') || has('varanda') || has('janelão'), antigo: has('prédio antigo') || has('sem elevador') || has('pé-direito alto'), mq};
+  return x._pf;
+}
+function negociacao(x){
+  const mes = semData(x) ? 0 : horas(desdeDe(x)) / 720;
+  return {v: lim(lim((mes - 2) / 10) + (baixou(x) ? 0.4 : 0)), mes};
+}
+function notas(x){
+  const d = desconto(x), preco = d == null ? 0.3 : lim(d / 0.3), n = negociacao(x), p = perfilDe(x);
+  return {geral: Math.round(100 * (0.65 * preco + 0.35 * n.v)), perfil: Math.round(100 * (0.25 * preco + 0.15 * n.v + 0.6 * p.perfil)), d, n, p};
+}
+function naPerfil(x){
+  if (!st.perfil || !st.perfil.length) return true;
+  const p = perfilDe(x);
+  return st.perfil.every(k => k === 'amplo' ? (p.mq ? p.mq >= 40 : x.area >= 90) : k === 'cond' ? (x.condominio || 0) > 0 && x.condominio <= 700 : !!p[k]);
+}
+function seloNota(x){
+  const n = notas(x), m = [];
+  if (n.d != null && n.d >= 0.05) m.push(Math.round(n.d * 100) + '% abaixo do m²');
+  if (n.n.mes >= 24) m.push(Math.floor(n.n.mes / 12) + ' anos no ar'); else if (n.n.mes >= 3) m.push(Math.floor(n.n.mes) + ' meses no ar');
+  if (baixou(x)) m.push('baixou o preço');
+  m.push(...n.p.motivos);
+  if (n.perfil < 45) return '';
+  return `<span class="selo nota" title="Nota para o seu perfil: ${n.perfil} de 100 (oportunidade geral: ${n.geral}). Pesa 60% o perfil (amplo, condomínio, taco/varanda/janelão/prédio antigo no texto), 25% o preço do m² e 15% o tempo no ar.">nota ${n.perfil}${m.length ? ' · ' + esc(m.slice(0, 5).join(' · ')) : ''}</span>`;
+}
 function seloOport(x){
   const d = desconto(x); if (d == null || d < 0.1) return '';
   const r = refDe(x);
@@ -1133,7 +1187,9 @@ function ordenar(l){
     total: (a, b) => valor(a) - valor(b),
     m2: (a, b) => (a.area ? valor(a) / a.area : 1e9) - (b.area ? valor(b) / b.area : 1e9),
     area: (a, b) => (b.area || 0) - (a.area || 0),
-    desconto: (a, b) => (desconto(b) ?? -9) - (desconto(a) ?? -9)
+    desconto: (a, b) => (desconto(b) ?? -9) - (desconto(a) ?? -9),
+    notaPerfil: (a, b) => notas(b).perfil - notas(a).perfil,
+    notaGeral: (a, b) => notas(b).geral - notas(a).geral
   }[st.ordem];
   return l.sort(f);
 }
@@ -1221,7 +1277,7 @@ function detalhes(x){
 function selos(x){
   let s = '';
   if (ehNovo(x)) s += '<span class="selo novo">novo</span>';
-  s += seloOport(x);
+  s += seloNota(x) || seloOport(x);   // a nota já diz quanto está abaixo do m²
   if (x.total_anterior && x.total < x.total_anterior) s += `<span class="selo baixa">baixou ${brl(x.total_anterior - x.total)}</span>`;
   if (x.preco_anterior && x.preco < x.preco_anterior) s += `<span class="selo baixa">baixou ${brl(x.preco_anterior - x.preco)}</span>`;
   if (x.lat == null) s += '<span class="selo">sem endereço</span>';
@@ -1947,7 +2003,14 @@ function chips1(box, sel, chave, conv){
   REPINTA.push(pinta);
 }
 st.oport = String(st.oport || '0');
-chips('#fNeg', 'neg', String); chips('#fCx', 'cx', String); chips('#fOport', 'oport', String); chips('#fBanheiros', 'banheiros', Number); chips('#fVagas', 'vagas', Number);
+chips('#fNeg', 'neg', String); chips('#fCx', 'cx', String); chips('#fOport', 'oport', String);
+st.perfil = Array.isArray(st.perfil) ? st.perfil : [];
+(function(){   // botões de perfil: cada um liga e desliga sozinho
+  const pinta = () => document.querySelectorAll('#fPerfil button').forEach(b => b.classList.toggle('on', st.perfil.includes(b.dataset.v)));
+  pinta(); REPINTA.push(pinta);
+  $('#fPerfil').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+    const v = b.dataset.v; st.perfil = st.perfil.includes(v) ? st.perfil.filter(k => k !== v) : st.perfil.concat(v); pinta(); redesenhar(); });
+})(); chips('#fBanheiros', 'banheiros', Number); chips('#fVagas', 'vagas', Number);
 function pintarDetalhe(){
   document.body.dataset.det = st.detalhe ? '1' : '';
   $('#btDetalhar').textContent = st.detalhe ? 'Usar só o total ▴' : 'Separar aluguel e condomínio ▾';
@@ -2327,7 +2390,7 @@ $('#ruaNova').addEventListener('submit', e => {
 });
 
 /* ================= filtros salvos (presets) ================= */
-const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'visao', 'perim', 'oport'];
+const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'visao', 'perim', 'oport', 'perfil'];
 const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
 let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
 const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -2342,7 +2405,7 @@ function selecaoAtual(){
 const visaoDe = d => d.soFav ? 'fav' : (d.visao || (d.soNovos ? 'nao' : 'todos'));   // filtros salvos antigos tinham favoritos à parte
 function assinatura(d){
   const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
-  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), !!d.perim, f.area, String(d.oport || '0'),
+  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), !!d.perim, f.area, String(d.oport || '0'), (d.perfil || []).slice().sort().join(),
     vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
     (d.fontes || []).filter(f => FONTES.includes(f)).sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
 }
@@ -2361,6 +2424,7 @@ function resumo(d){
   if (d.vagas) P('#fVagas', d.vagas + '+ vaga' + (d.vagas > 1 ? 's' : ''));
   if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias', '-720':'há mais de 1 mês', '-2160':'há mais de 3 meses', '-4320':'há mais de 6 meses', '-8760':'há mais de 1 ano'})[d.novo]);
   if (d.oport && d.oport !== '0') P('#fOport', d.oport === 'baixou' ? 'Baixou o preço' : d.oport + '%+ abaixo do m² do bairro');
+  if (d.perfil && d.perfil.length) P('#fPerfil', 'Perfil: ' + d.perfil.map(k => ({amplo:'amplo', cond:'condomínio até R$ 700', charme:'taco/varanda/janelão', antigo:'prédio antigo'})[k]).join(', '));
   const vis = visaoDe(d);
   if (vis !== 'todos') P('.painel .mostrar', {nao:'Só não vistos', sim:'Só vistos', fav:'Só favoritos'}[vis]);
   const fs = d.fontes.filter(f => FONTES.includes(f));
@@ -2387,7 +2451,7 @@ function novosPresets(){
   const k = [DADOS.gerado, DADOS.anuncios.length, Object.keys(MEM.favoritos).length, Object.keys(MEM.vistos).length,
              L.map(p => p.id + ':' + p.t + ':' + (MEM.visitas['preset__' + p.id] || 0)).join()].join('|');
   if (cacheNovos.k === k) return cacheNovos.v;
-  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'ocultos', 'faixas', 'fontes', 'oport'].forEach(c => guarda[c] = st[c]);
+  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'ocultos', 'faixas', 'fontes', 'oport', 'perfil'].forEach(c => guarda[c] = st[c]);
   const ativo = feicoes().map(f => f.properties.ativo), cons = consulta, out = {};
   let novaBase = false, precisaVenda = false;
   try {
@@ -2400,7 +2464,7 @@ function novosPresets(){
       }
       if (d.neg && d.neg !== 'aluguel' && !VENDA_L) precisaVenda = true;
       CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; });
-      st.visao = 'todos'; st.novo = 0; st.soFav = false; st.ocultos = 'esconder'; st.oport = String(d.oport || '0');
+      st.visao = 'todos'; st.novo = 0; st.soFav = false; st.ocultos = 'esconder'; st.oport = String(d.oport || '0'); st.perfil = d.perfil || [];
       st.faixas = Object.assign({}, guarda.faixas, d.faixas);
       st.fontes = d.fontes ? d.fontes.filter(f => FONTES.includes(f)) : guarda.fontes;
       if (d.perim && d.areas) feicoes().forEach(f => f.properties.ativo = d.areas.includes(f.properties.id));
@@ -2518,7 +2582,7 @@ function repintarFiltros(){
 function aplicarPreset(id){
   const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
-  st.oport = String(d.oport || '0');
+  st.oport = String(d.oport || '0'); st.perfil = d.perfil || [];
   st.visao = visaoDe(d); st.soFav = false;   // filtros salvos antes desta opção não a trazem
   st.faixas = Object.assign({}, st.faixas, d.faixas);
   if (d.fontes) st.fontes = d.fontes.filter(f => FONTES.includes(f));
