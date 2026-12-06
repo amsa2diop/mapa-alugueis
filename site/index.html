@@ -334,6 +334,9 @@ body.com-amp{overflow:hidden}
 .info,.pop .corpo{container-type:inline-size}
 .barra{display:flex;align-items:center;gap:6px;margin-top:10px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 .pop .barra{padding-bottom:0;border-bottom:none}
+/* botões do balão ficam sempre à vista, mesmo com o texto rolando */
+.pop .barra{position:sticky;bottom:0;z-index:2;background:var(--bg);margin:0 -14px -14px;padding:8px 14px 10px;box-shadow:0 -6px 10px -8px rgba(0,0,0,.25)}
+.pop-largo .pop .barra{margin:0 -18px -16px;padding:8px 18px 12px}
 .barra .esp{flex:1}
 .bt{flex:none;height:34px;min-width:34px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12.5px;font-weight:500;text-decoration:none;white-space:nowrap;cursor:pointer}
 .bt:hover{border-color:var(--ink3);color:var(--ink)}
@@ -363,7 +366,7 @@ body.com-amp{overflow:hidden}
 
 /* ---------- mapa ---------- */
 .leaflet-popup-content-wrapper{border-radius:14px;padding:0;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.12)}
-.leaflet-popup-content{margin:0;width:280px!important;font:inherit}
+.leaflet-popup-content{margin:0;width:280px!important;font:inherit;max-height:var(--pop-max,70vh);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;border-radius:14px}
 .pop-largo .leaflet-popup-content{width:540px!important}
 .pop-largo .pop .carr{aspect-ratio:16/10}
 .pop .duas{display:contents}
@@ -1568,6 +1571,11 @@ const POP_L = !TOQUE && innerWidth > 900 ? 540 : 280;
 document.documentElement.classList.toggle('pop-largo', POP_L > 280);
 const mapa = L.map('mapa', {zoomControl:false, maxZoom:20, zoomSnap:0.25, doubleClickZoom: !TOQUE}).setView([-22.935, -43.17], 13);
 L.control.zoom({position:'bottomright'}).addTo(mapa);
+// o balão nunca passa da altura do mapa nem fica embaixo dos atalhos do topo (tocar ali acionava o atalho e fechava o balão);
+// o que não couber rola dentro dele
+const POP_TOPO = 104;
+function alturaBalao(){ const h = mapa.getSize().y; document.documentElement.style.setProperty('--pop-max', Math.max(240, h - POP_TOPO - 16 - 40) + 'px'); }
+alturaBalao(); mapa.on('resize', alturaBalao); addEventListener('resize', alturaBalao);
 (function gestosDeToque(){
   const el = mapa.getContainer();
   let ultimo = null, g = null;
@@ -1665,7 +1673,7 @@ function iconeGrupo(n){
 function desenharMapa(){
   camadaPinos.clearLayers(); marcadores.clear();
   camadaPinos.addLayers(visiveis.filter(x => x.lat != null).map(x => {
-    const m = L.marker([x.lat, x.lng], {icon: icone(x), riseOnHover:true, zIndexOffset: ordemPino(x)}).bindPopup(() => popup(x), {maxWidth:POP_L, minWidth:POP_L, autoPanPadding:[24,24]});
+    const m = L.marker([x.lat, x.lng], {icon: icone(x), riseOnHover:true, zIndexOffset: ordemPino(x)}).bindPopup(() => popup(x), {maxWidth:POP_L, minWidth:POP_L, autoPanPaddingTopLeft:[16, POP_TOPO], autoPanPaddingBottomRight:[16, 16]});
     m.on('popupopen', () => { pinoAtivo = x.id; LS.set('pino_aberto', x.id); marcarAberto(x.id); pintarPino(x.id); });
     m.on('popupclose', () => { if (pinoAtivo === x.id) { pinoAtivo = null; if (!reabrindo) LS.set('pino_aberto', null); } pintarPino(x.id); });
     marcadores.set(x.id, m);
