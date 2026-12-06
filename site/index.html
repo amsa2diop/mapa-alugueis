@@ -386,6 +386,7 @@ body.com-amp{overflow:hidden}
 /* etiqueta de preço no mapa: branca = ainda não aberta; cinza = já aberta */
 .etq{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:3px 8px 3px 6px;border-radius:999px;background:#fff;color:#141414;border:2px solid transparent;box-shadow:0 0 0 1px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.22);font:700 12px/1.3 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer}
 .etq i{width:8px;height:8px;border-radius:50%;flex:none}
+.etq.op i{width:9px;height:9px;border-radius:1.5px;transform:rotate(45deg);margin:0 1px;box-shadow:0 0 0 1.5px #fff,0 0 0 2.5px rgba(0,0,0,.45)}
 .etq small{font-size:9.5px;font-weight:700;text-transform:uppercase;color:#b54708}
 .etq .est{color:var(--star);font-size:13px;line-height:1}
 .etq.venda{color:#2d4f86}
@@ -425,6 +426,11 @@ body.com-amp{overflow:hidden}
 .at-menu button.on{font-weight:600}
 .at-menu button.quase{background:var(--bg2)}
 .at-menu button.on::after{content:' ✓'}
+.atalhos .at-op{grid-column:1/-1;pointer-events:auto;display:flex;flex-wrap:wrap;gap:6px}
+.atalhos .at-op[hidden]{display:none}
+.atalhos .at-op button{height:32px;padding:0 11px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--ink);font-size:12.5px;font-weight:500;box-shadow:0 2px 8px rgba(0,0,0,.18);white-space:nowrap}
+.atalhos .at-op button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.atalhos .at-op .modo{font-style:italic}
 .atalhos .at.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
 .palco.lista .atalhos,.palco.sites .atalhos,.palco.lista .at-menu,.palco.sites .at-menu{display:none}
 .aviso-perim{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:900;background:var(--acc);color:var(--acc-ink);font-size:13px;padding:8px 14px;border-radius:999px;display:none;width:max-content;max-width:calc(100% - 20px);text-align:center}
@@ -593,6 +599,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <button type="button" class="at" id="atNeg" title="Toque para alternar: Alugar → Comprar → Os dois (segure para ver as opções)"></button>
       <button type="button" class="at" id="atNovo" title="Anunciado há: qualquer data → 24 h → 3 dias → 7 dias → + de 1 mês → + de 3 meses → + de 6 meses → + de 1 ano (segure para ver as opções)"></button>
       <button type="button" class="tg at" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos → só favoritos → oportunidades">◌ Vistos e não vistos</button>
+      <div class="at-op" id="atOport" hidden><button type="button" data-et="cara">◆ Sua cara</button><button type="button" data-et="preco">◆ Preço abaixo</button><button type="button" data-et="negociar">◆ Negociável</button><button type="button" class="modo" id="atOpModo" title="Toque para alternar: qualquer uma → 2 ou mais → todas as escolhidas"></button></div>
     </div>
     <div class="aviso-perim" id="avisoPerim">Editando perímetro — arraste os pontos</div>
     <div class="perim-flut" id="perimFlut" hidden><button type="button" class="botao" data-perim="btCancelar">Cancelar</button><button type="button" class="botao prim" data-perim="btSalvar">Salvar desenho</button></div>
@@ -1644,7 +1651,8 @@ function icone(x){
   if (aberto(x)) c.push('aberto');
   if (oculto(x)) c.push('oculto');
   if (pinoAtivo === x.id) c.push('ativo');
-  const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : 'aluguel + condomínio', x.em_breve ? 'disponível em breve' : '', aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
+  const op = ehOport(x); if (op) c.push('op');   // oportunidade (pelas etiquetas escolhidas): bolinha vira losango
+  const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : 'aluguel + condomínio', x.em_breve ? 'disponível em breve' : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
   return L.divIcon({className:'etq-wrap', iconSize:[0,0], iconAnchor:[0,0], popupAnchor:[0,-12],
     html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}<span>${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}</div>`});
 }
@@ -2111,7 +2119,21 @@ function pintarAtalhos(){
   $('#atNeg').textContent = ROT_NEG[st.neg] || ROT_NEG.aluguel;
   $('#atNovo').textContent = ROT_DATA[String(st.novo)] || ROT_DATA['0'];
   $('#atNovo').classList.toggle('on', !!st.novo);
+  pintarAtOport();
 }
+var ROT_OPMODO = {qualquer:'qualquer uma', duas:'2 ou mais', todas:'todas'};
+function pintarAtOport(){
+  const bar = $('#atOport'); if (!bar || !ROT_OPMODO) return;
+  bar.hidden = st.visao !== 'oport';
+  bar.querySelectorAll('[data-et]').forEach(b => b.classList.toggle('on', st.opTags.includes(b.dataset.et)));
+  $('#atOpModo').textContent = (ROT_OPMODO[st.opModo] || ROT_OPMODO.qualquer) + ' ↻';
+}
+$('#atOport').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+  if (b.dataset.et) { const v = b.dataset.et; st.opTags = st.opTags.includes(v) ? st.opTags.filter(k => k !== v) : st.opTags.concat(v); }
+  else st.opModo = {qualquer:'duas', duas:'todas', todas:'qualquer'}[st.opModo] || 'qualquer';
+  REPINTA.forEach(f => f()); redesenhar();
+});
 function mudarNeg(v){
   st.neg = v; document.body.dataset.neg = st.neg; pintarDetalhe();
   if (st.neg !== 'aluguel') carregarVenda();
