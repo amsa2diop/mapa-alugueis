@@ -2862,7 +2862,7 @@ def enviar_alertas(alugueis, vendas):
         itens = ([(v, False) for v in alugueis] if neg != "venda" else []) + ([(v, True) for v in vendas] if neg != "aluguel" else [])
         visto = p.get("visto") or 0
         desde_visto = [v for v, vd in itens if _tnovo(v) > max(visto, 1) and _passa_preset(v, d, vd, perim_sel, ruas)]
-        if d.get("visao") == "oport" and desde_visto:   # "Mostrar: Oportunidades": só o que tem as etiquetas escolhidas
+        if (d.get("visao") == "oport" or d.get("soOport")) and desde_visto:   # "Mostrar: Oportunidades": só o que tem as etiquetas escolhidas
             if mercado is None: mercado = _MercadoOp([(v, False) for v in alugueis] + [(v, True) for v in vendas])
             vd_de = {v["id"]: vd for v, vd in itens}
             passa = _filtro_oport(d, [(v, vd) for v, vd in itens if _passa_preset(v, d, vd, perim_sel, ruas)], mercado)

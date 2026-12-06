@@ -435,7 +435,11 @@ body.com-amp{overflow:hidden}
 .atalhos .at-op button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
 .atalhos .at-op .modo{font-style:italic}
 .atalhos .at.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
-.palco.lista .atalhos,.palco.sites .atalhos,.palco.lista .at-menu,.palco.sites .at-menu{display:none}
+.palco.lista .atalhos,.palco.sites .atalhos,.palco.lista .at-menu:not(.visao),.palco.sites .at-menu:not(.visao){display:none}
+.at-menu.visao{z-index:2000;min-width:200px}
+.at-menu.visao hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
+.at-menu.visao small{padding:4px 12px 6px;color:var(--ink3);font-size:11px}
+.at-menu .tog.on::after{content:' ✓'}
 .aviso-perim{position:absolute;left:50%;top:56px;transform:translateX(-50%);z-index:900;background:var(--acc);color:var(--acc-ink);font-size:13px;padding:8px 14px;border-radius:999px;display:none;width:max-content;max-width:calc(100% - 20px);text-align:center}
 .perim-flut{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);z-index:1100;display:flex;gap:8px;white-space:nowrap}
 .perim-flut[hidden]{display:none}
@@ -559,7 +563,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     </div>
     <div class="grupo">
       <h3>Mostrar</h3>
-      <div class="chips mostrar"><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos → só favoritos → oportunidades">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
+      <div class="chips mostrar"><button class="tg" data-tg="novos" title="Toque para escolher: vistos ou não vistos, só favoritos, só oportunidades (dá para combinar)">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
     </div>
     <div class="grupo">
       <div class="cab-fontes"><h3>Fontes</h3>
@@ -601,7 +605,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="atalhos" id="atalhos">
       <button type="button" class="at" id="atNeg" title="Toque para alternar: Alugar → Comprar → Os dois (segure para ver as opções)"></button>
       <button type="button" class="at" id="atNovo" title="Anunciado há: qualquer data → 24 h → 3 dias → 7 dias → + de 1 mês → + de 3 meses → + de 6 meses → + de 1 ano (segure para ver as opções)"></button>
-      <button type="button" class="tg at" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos → só favoritos → oportunidades">◌ Vistos e não vistos</button>
+      <button type="button" class="tg at" data-tg="novos" title="Toque para escolher: vistos ou não vistos, só favoritos, só oportunidades (dá para combinar)">◌ Vistos e não vistos</button>
       <div class="at-op" id="atOport" hidden><button type="button" data-et="cara">◆ Sua cara</button><button type="button" data-et="preco">◆ Preço abaixo</button><button type="button" data-et="negociar">◆ Negociável</button><button type="button" class="modo" id="atOpModo" title="Toque para alternar: qualquer uma → 2 ou mais → todas as escolhidas"></button></div>
     </div>
     <div class="aviso-perim" id="avisoPerim">Editando perímetro — arraste os pontos</div>
@@ -609,7 +613,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="vista-lista" id="vistaLista">
       <div class="cab-lista">
         <div class="meta num" id="contLista"></div>
-        <div class="chips mostrar"><button class="tg" data-tg="novos" title="Clique para alternar: vistos e não vistos → só não vistos → só vistos → só favoritos → oportunidades">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
+        <div class="chips mostrar"><button class="tg" data-tg="novos" title="Toque para escolher: vistos ou não vistos, só favoritos, só oportunidades (dá para combinar)">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
         <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button><button data-v="-720">+ de 1 mês</button><button data-v="-2160">+ de 3 meses</button><button data-v="-4320">+ de 6 meses</button><button data-v="-8760">+ de 1 ano</button></div>
         <div class="chips" id="fEndereco" title="Sem endereço: o bairro é do seu perímetro, mas o site não informou o local exato">
           <button data-v="todos">Todos</button><button data-v="com">Com endereço</button><button data-v="sem">Sem endereço<span class="num" id="endSemN"></span></button>
@@ -699,7 +703,10 @@ if (st.mostrar !== undefined) { st.soFav = st.mostrar === 'fav'; delete st.mostr
 delete st.visto;
 st.ocultos ||= 'esconder';
 st.fontes = (st.fontes || []).filter(f => FONTES.includes(f));   // fontes que saíram da lista não ficam nos filtros guardados
-if (st.soNovos) st.visao = 'nao'; delete st.soNovos; st.visao ||= 'todos'; if (st.soFav) st.visao = 'fav'; st.soFav = false; st.agOff ||= [];
+if (st.soNovos) st.visao = 'nao'; delete st.soNovos; st.visao ||= 'todos'; st.agOff ||= [];
+// vistos (todos/não vistos/vistos), só favoritos e só oportunidades se combinam; antes era uma opção só
+if (st.visao === 'fav') { st.soFav = true; st.visao = 'todos'; } if (st.visao === 'oport') { st.soOport = true; st.visao = 'todos'; }
+st.soFav = !!st.soFav; st.soOport = !!st.soOport;
 if (!st.faixas) st.faixas = {total:[0,3000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]};
 if (typeof st.total === 'number') { st.faixas.total[1] = st.total; delete st.total; }
 if (!st.neg) st.neg = 'aluguel';
@@ -949,8 +956,8 @@ function aplicarMarcacao(id){
   const x = porId(id); if (!x) return;
   if (st.ocultos === 'esconder' ? oculto(x) : st.ocultos === 'so' && !oculto(x)) { retirar(id); return; }
   // na lista (feed) o cartão fica no lugar, só muda de estado; no mapa o filtro de favoritos é reaplicado
-  if (st.visao === 'fav' && st.vista === 'mapa') { const m = marcadores.get(id); if (!(m && m.isPopupOpen())) { redesenhar(); return; } }
-  if (st.visao === 'fav' && st.vista !== 'mapa') { visiveis = filtrar(); desenharMapa(); }
+  if (st.soFav && st.vista === 'mapa') { const m = marcadores.get(id); if (!(m && m.isPopupOpen())) { redesenhar(); return; } }
+  if (st.soFav && st.vista !== 'mapa') { visiveis = filtrar(); desenharMapa(); }
   pintarPino(id);
   const m = marcadores.get(id);
   if (m && m.isPopupOpen()) m.getPopup().setContent(popup(x));
@@ -1095,7 +1102,7 @@ function filtrar(){
     (st.tipo === 'todos' || (x.tipo || 'Apartamento') === st.tipo) &&
     (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
     (!st.novo || naData(x, st.novo)) &&
-    (st.visao === 'todos' || (st.visao === 'fav' ? fav(x) : st.visao === 'oport' ? ehOport(x) : (st.visao === 'sim') === aberto(x))) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
+    (st.visao === 'todos' || (st.visao === 'sim') === aberto(x)) && (!st.soFav || fav(x)) && (!st.soOport || ehOport(x)) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
     (x.fonte !== 'Imobiliárias' || !st.agOff.includes(x.anunciante)) &&
     (st.ocultos === 'mostrar' || (st.ocultos === 'so') === oculto(x)) &&
     (!st.perim || x.lat == null || noPerimetro(x))
@@ -1208,11 +1215,11 @@ function descLocal(x){
 let cachePool = {k: null, corte: 1, g: 0};
 function poolRef(){
   grade();
-  const {visao, ordem, vista, colunas, opTags, opModo, ...resto} = st;
+  const {visao, soFav, soOport, ordem, vista, colunas, opTags, opModo, ...resto} = st;
   const k = [DADOS.gerado, DADOS.anuncios.length, JSON.stringify(resto), feicoes().map(f => f.properties.ativo !== false ? 1 : 0).join(''), JSON.stringify(consulta)].join('|');
   if (cachePool.k === k) return cachePool;
-  st.visao = 'todos';
-  let L; try { L = filtrar(); } finally { st.visao = visao; }
+  st.visao = 'todos'; st.soFav = false; st.soOport = false;
+  let L; try { L = filtrar(); } finally { st.visao = visao; st.soFav = soFav; st.soOport = soOport; }
   const ds = L.map(x => descLocal(x)).filter(Boolean).map(v => v.d).sort((a, b) => b - a);
   const corte = ds.length >= 8 ? Math.max(0.1, ds[Math.floor(ds.length * 0.25)]) : 0.1;
   cachePool = {k, corte, g: cachePool.g + 1}; return cachePool;
@@ -2100,10 +2107,16 @@ $('#btDetalhar').addEventListener('click', () => { st.detalhe = !st.detalhe; pin
 REPINTA.push(pintarDetalhe); pintarDetalhe(); chips('#fQuartos', 'quartos', Number); chips('#fTipo', 'tipo', String); chips('#fEndereco', 'endereco', String); chips('.fNovo', 'novo', Number);
 // botões de "Mostrar": favoritos liga/desliga; ocultos gira entre escondidos → junto com os outros → só eles
 const CICLO_OCULTO = {esconder:'mostrar', mostrar:'so', so:'esconder'};
-const CICLO_VISAO = {todos:'nao', nao:'sim', sim:'fav', fav:'oport', oport:'todos'};
-var ROT_VISAO = {todos:'Vistos e não vistos', nao:'Só não vistos', sim:'Só vistos', fav:'★ Só favoritos', oport:'◆ Oportunidades'};
+var ROT_VISAO = {todos:'Vistos e não vistos', nao:'Não vistos', sim:'Vistos'};
+// rótulo do botão: o que está ligado, junto (ex.: "◆ Oportunidades · não vistos")
+function rotuloVisao(){
+  const p = [st.soOport && '◆ Oportunidades', st.soFav && '★ Favoritos'].filter(Boolean);
+  if (st.visao !== 'todos') p.push(p.length ? ROT_VISAO[st.visao].toLowerCase() : 'Só ' + ROT_VISAO[st.visao].toLowerCase());
+  return p.join(' · ') || '◌ Vistos e não vistos';
+}
 function pintarMostrar(){
-  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => { b.classList.toggle('on', st.visao !== 'todos'); b.textContent = (ROT_VISAO || {})[st.visao]; });
+  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => { b.classList.toggle('on', st.visao !== 'todos' || st.soFav || st.soOport); b.textContent = rotuloVisao(); });
+  if (menuVisao) pintarMenuVisao();
   const n = DADOS.anuncios.reduce((s, x) => s + (oculto(x) ? 1 : 0), 0);
   document.querySelectorAll('.tg[data-tg=oculto]').forEach(b => {
     b.classList.toggle('on', st.ocultos !== 'esconder');
@@ -2113,9 +2126,38 @@ function pintarMostrar(){
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('.tg'); if (!b) return;
-  if (b.dataset.tg === 'fav') st.soFav = !st.soFav; else if (b.dataset.tg === 'novos') st.visao = CICLO_VISAO[st.visao] || 'todos'; else st.ocultos = CICLO_OCULTO[st.ocultos] || 'esconder';
+  if (b.dataset.tg === 'novos') { e.stopPropagation(); menuVisao && menuVisao.dono === b ? fecharMenuVisao() : abrirMenuVisao(b); return; }
+  st.ocultos = CICLO_OCULTO[st.ocultos] || 'esconder';
   pintarMostrar(); redesenhar();
 });
+// menu do botão Mostrar: um entre todos / não vistos / vistos, e liga-desliga para só favoritos e só oportunidades
+var menuVisao = null;
+function fecharMenuVisao(){ if (menuVisao) { menuVisao.remove(); menuVisao = null; } }
+function pintarMenuVisao(){
+  menuVisao.querySelectorAll('[data-vis]').forEach(x => x.classList.toggle('on', st.visao === x.dataset.vis));
+  menuVisao.querySelector('[data-so=fav]').classList.toggle('on', st.soFav);
+  menuVisao.querySelector('[data-so=oport]').classList.toggle('on', st.soOport);
+}
+function abrirMenuVisao(b){
+  fecharMenuVisao(); if (typeof fecharMenuAt === 'function') fecharMenuAt();
+  const m = document.createElement('div');
+  m.className = 'at-menu visao'; m.dono = b;
+  m.innerHTML = Object.entries(ROT_VISAO).map(([v, r]) => `<button type="button" data-vis="${v}">${r}</button>`).join('') +
+    '<hr><button type="button" class="tog" data-so="fav">★ Só favoritos</button><button type="button" class="tog" data-so="oport">◆ Só oportunidades</button>' +
+    '<small>Os dois de baixo se somam ao de cima.</small>';
+  const r = b.getBoundingClientRect();
+  m.style.position = 'fixed'; m.style.top = (r.bottom + 6) + 'px';
+  m.style.left = Math.max(10, Math.min(r.left, innerWidth - 210)) + 'px';
+  m.addEventListener('click', e => {
+    const x = e.target.closest('button'); if (!x) return; e.stopPropagation();
+    if (x.dataset.vis) st.visao = x.dataset.vis;
+    else if (x.dataset.so === 'fav') st.soFav = !st.soFav;
+    else st.soOport = !st.soOport;
+    pintarMostrar(); REPINTA.forEach(f => f()); redesenhar();
+  });
+  document.body.appendChild(m); menuVisao = m; pintarMenuVisao();
+}
+document.addEventListener('pointerdown', e => { if (menuVisao && !e.target.closest('.at-menu.visao') && !e.target.closest('.tg[data-tg=novos]')) fecharMenuVisao(); });
 pintarMostrar();
 // atalhos no topo do mapa: mesmos filtros da lateral, sem abrir o painel
 var CICLO_NEG = {aluguel:'venda', venda:'ambos', ambos:'aluguel'};
@@ -2132,7 +2174,7 @@ function pintarAtalhos(){
 var ROT_OPMODO = {qualquer:'qualquer uma', duas:'2 ou mais', todas:'todas'};
 function pintarAtOport(){
   const bar = $('#atOport'); if (!bar || !ROT_OPMODO) return;
-  bar.hidden = st.visao !== 'oport';
+  bar.hidden = !st.soOport;
   bar.querySelectorAll('[data-et]').forEach(b => b.classList.toggle('on', st.opTags.includes(b.dataset.et)));
   $('#atOpModo').textContent = (ROT_OPMODO[st.opModo] || ROT_OPMODO.qualquer) + ' ↻';
 }
@@ -2148,14 +2190,13 @@ function mudarNeg(v){
   REPINTA.forEach(f => f()); redesenhar();
 }
 function mudarNovo(v){ st.novo = v; REPINTA.forEach(f => f()); redesenhar(); }
-function mudarVisao(v){ st.visao = v; pintarMostrar(); REPINTA.forEach(f => f()); redesenhar(); }
+function mudarVisao(v){ if (v === 'fav') st.soFav = true; else if (v === 'oport') st.soOport = true; else st.visao = v; pintarMostrar(); REPINTA.forEach(f => f()); redesenhar(); }
 $('#atNeg').addEventListener('click', () => mudarNeg(CICLO_NEG[st.neg] || 'aluguel'));
 $('#atNovo').addEventListener('click', () => { const i = CICLO_DATA.indexOf(Number(st.novo)); mudarNovo(CICLO_DATA[(i + 1) % CICLO_DATA.length]); });
 // segurar o atalho (ou clique direito no computador): abre a lista com todas as opções daquele botão
 var OPC_AT = {
   atNeg: () => ({atual: st.neg, opcoes: Object.entries(ROT_NEG), escolher: mudarNeg}),
-  atNovo: () => ({atual: String(st.novo), opcoes: CICLO_DATA.map(v => [String(v), ROT_DATA[String(v)]]), escolher: v => mudarNovo(Number(v))}),
-  atVisao: () => ({atual: st.visao, opcoes: Object.entries(ROT_VISAO), escolher: mudarVisao})
+  atNovo: () => ({atual: String(st.novo), opcoes: CICLO_DATA.map(v => [String(v), ROT_DATA[String(v)]]), escolher: v => mudarNovo(Number(v))})
 };
 $('#atalhos .tg[data-tg=novos]').id = 'atVisao';
 let menuAt = null, segurou = false;
@@ -2173,7 +2214,7 @@ function abrirMenuAt(b){
 }
 // como no iPhone: segura, o menu abre e, sem tirar o dedo, desliza até a opção e solta para escolher
 const opcaoSob = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.closest('.at-menu button'); };
-document.querySelectorAll('#atalhos .at').forEach(b => {
+document.querySelectorAll('#atalhos .at:not(#atVisao)').forEach(b => {   // o de Mostrar abre o menu com um toque
   let timer = null, x0 = 0, y0 = 0, arrastando = false;
   b.addEventListener('pointerdown', e => {
     segurou = false; arrastando = false; x0 = e.clientX; y0 = e.clientY; clearTimeout(timer);
@@ -2484,7 +2525,7 @@ $('#ruaNova').addEventListener('submit', e => {
 });
 
 /* ================= filtros salvos (presets) ================= */
-const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'visao', 'perim', 'opTags', 'opModo'];
+const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo'];
 const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
 let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
 const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -2496,10 +2537,13 @@ function selecaoAtual(){
   return d;
 }
 // compara só o que tem efeito: régua escondida não conta como mudança
-const visaoDe = d => d.soFav ? 'fav' : (d.visao || (d.soNovos ? 'nao' : 'todos'));   // filtros salvos antigos tinham favoritos à parte
+// filtros salvos antigos: visao podia ser 'fav' ou 'oport' (opção única); hoje são liga-desliga à parte
+const visaoDe = d => ['nao', 'sim'].includes(d.visao) ? d.visao : d.soNovos ? 'nao' : 'todos';
+const favDe = d => !!d.soFav || d.visao === 'fav';
+const oportDe = d => !!d.soOport || d.visao === 'oport';
 function assinatura(d){
   const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
-  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), !!d.perim, f.area, visaoDe(d) === 'oport' && [(d.opTags || []).slice().sort().join(), d.opModo || 'qualquer'],
+  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), favDe(d), oportDe(d), !!d.perim, f.area, oportDe(d) && [(d.opTags || []).slice().sort().join(), d.opModo || 'qualquer'],
     vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
     (d.fontes || []).filter(f => FONTES.includes(f)).sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
 }
@@ -2517,9 +2561,10 @@ function resumo(d){
   if (d.banheiros) P('#fBanheiros', d.banheiros + '+ banheiros');
   if (d.vagas) P('#fVagas', d.vagas + '+ vaga' + (d.vagas > 1 ? 's' : ''));
   if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias', '-720':'há mais de 1 mês', '-2160':'há mais de 3 meses', '-4320':'há mais de 6 meses', '-8760':'há mais de 1 ano'})[d.novo]);
-  if (visaoDe(d) === 'oport') P('#fOpTags', 'Oportunidades: ' + ((d.opTags || []).length ? d.opTags.map(t => ETQ[t]).join(', ') : 'as três etiquetas') + ({duas:' (2 ou mais)', todas:' (todas)'}[d.opModo] || ''));
+  if (oportDe(d)) P('#fOpTags', 'Oportunidades: ' + ((d.opTags || []).length ? d.opTags.map(t => ETQ[t]).join(', ') : 'as três etiquetas') + ({duas:' (2 ou mais)', todas:' (todas)'}[d.opModo] || ''));
   const vis = visaoDe(d);
-  if (vis !== 'todos' && vis !== 'oport') P('.painel .mostrar', {nao:'Só não vistos', sim:'Só vistos', fav:'Só favoritos'}[vis]);
+  if (vis !== 'todos') P('.painel .mostrar', {nao:'Só não vistos', sim:'Só vistos'}[vis]);
+  if (favDe(d)) P('.painel .mostrar', 'Só favoritos');
   const fs = d.fontes.filter(f => FONTES.includes(f));
   if (fs.length < FONTES.length) P('#fontes', fs.length === 1 ? fs[0] : `${fs.length} de ${FONTES.length} fontes`);
   const nomes = feicoes().filter(a => (d.areas || []).includes(a.properties.id)).map(a => a.properties.nome);
@@ -2544,7 +2589,7 @@ function novosPresets(){
   const k = [DADOS.gerado, DADOS.anuncios.length, Object.keys(MEM.favoritos).length, Object.keys(MEM.vistos).length,
              L.map(p => p.id + ':' + p.t + ':' + (MEM.visitas['preset__' + p.id] || 0)).join()].join('|');
   if (cacheNovos.k === k) return cacheNovos.v;
-  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo'].forEach(c => guarda[c] = st[c]);
+  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo'].forEach(c => guarda[c] = st[c]);
   const ativo = feicoes().map(f => f.properties.ativo), cons = consulta, out = {};
   let novaBase = false, precisaVenda = false;
   try {
@@ -2557,7 +2602,7 @@ function novosPresets(){
       }
       if (d.neg && d.neg !== 'aluguel' && !VENDA_L) precisaVenda = true;
       CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; });
-      st.visao = visaoDe(d) === 'oport' ? 'oport' : 'todos'; st.novo = 0; st.soFav = false; st.ocultos = 'esconder'; st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
+      st.visao = 'todos'; st.soOport = oportDe(d); st.novo = 0; st.soFav = false; st.ocultos = 'esconder'; st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
       st.faixas = Object.assign({}, guarda.faixas, d.faixas);
       st.fontes = d.fontes ? d.fontes.filter(f => FONTES.includes(f)) : guarda.fontes;
       if (d.perim && d.areas) feicoes().forEach(f => f.properties.ativo = d.areas.includes(f.properties.id));
@@ -2676,7 +2721,7 @@ function aplicarPreset(id){
   const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
   st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
-  st.visao = visaoDe(d); st.soFav = false;   // filtros salvos antes desta opção não a trazem
+  st.visao = visaoDe(d); st.soFav = favDe(d); st.soOport = oportDe(d);
   st.faixas = Object.assign({}, st.faixas, d.faixas);
   if (d.fontes) st.fontes = d.fontes.filter(f => FONTES.includes(f));
   let mudouArea = false;
