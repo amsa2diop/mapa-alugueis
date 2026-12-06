@@ -2775,7 +2775,7 @@ def enviar_alertas(alugueis, vendas):
         icone |= {v["id"] for v in desde_visto}
         novos = [v for v in desde_visto if _tnovo(v) > ultimo]
         if novos:
-            linhas.append(f"{p.get('nome') or 'Filtro'} +{len(novos)}"); novos_ids |= {v["id"] for v in novos}
+            linhas.append(f"{p.get('nome') or 'Filtro'}: {len(novos)} novo{'s' if len(novos) > 1 else ''}"); novos_ids |= {v["id"] for v in novos}
     for k in list(enviado):
         if k not in presets: del enviado[k]
     salvar(ALERTAS, est)
