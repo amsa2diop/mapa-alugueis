@@ -559,7 +559,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <div class="nota">Para ver só as oportunidades, escolha “Oportunidades” em Mostrar (ou no botão do topo do mapa).
         <b>Sua cara</b>: pelo menos 2 de 3: 70 m² ou mais; condomínio de R$ 300 a 700; taco, janelão, varanda, escada/sem elevador, pé-direito alto ou prédio antigo no texto (só 1 em cada 5 anúncios traz texto).
         <b>Preço abaixo</b>: compara o R$/m² com o de anúncios parecidos ao redor (raio de 500 m, área e condomínio parecidos; se faltar base, 1 km ou o bairro) em todo o mercado coletado. Como dentro do seu teto quase tudo já fica abaixo do mercado, a etiqueta vai para os 25% da sua lista que estão mais abaixo dos vizinhos.
-        <b>Negociável</b>: 3 meses ou mais no ar, ou já baixou o preço em 3% ou mais.</div>
+        <b>Negociável</b>: no ar há 3 meses ou mais (compra) ou 45 dias ou mais (aluguel), ou já baixou o preço em 3% ou mais.</div>
     </div>
     <div class="grupo">
       <h3>Mostrar</h3>
@@ -1167,7 +1167,8 @@ const baixou = x => (x.preco_anterior > 0 && x.preco <= x.preco_anterior * (1 - 
 /* ---------- oportunidades: três etiquetas ----------
    a sua cara: pelo menos 2 de 3 — amplo (70 m²+), condomínio de R$ 300 a 700, palavra no texto (taco, janelão, varanda, escada…)
    preço abaixo: R$/m² 10% ou mais abaixo da mediana do bairro
-   para negociar: 3 meses ou mais no ar (data conhecida) ou já baixou o preço */
+   negociável: no ar há 3 meses (compra) ou 45 dias (aluguel), com data conhecida, ou baixou 3% ou mais */
+const MESES_NEG = x => x.neg === 'venda' ? 3 : 1.5;
 const PALAVRAS = [   // [rótulo, expressão no texto sem acento]
   ['taco', /\btacos?\b/], ['janelão', /janel(ao|oes)|janelas (amplas|grandes)|janela ampla/], ['varanda', /varand/],
   ['sem elevador', /sem elevador|nao (tem|possui) elevador|\bescadas?\b(?! (de incendio|rolante))/],
@@ -1250,10 +1251,10 @@ function etiquetas(x){
   }
   // para negociar
   const mes = semData(x) ? 0 : horas(desdeDe(x)) / 720, b = baixou(x);
-  if (mes >= 3 || b) {
+  if (mes >= MESES_NEG(x) || b) {
     e.tags.push('negociar');
     const ant = x.neg === 'venda' ? x.preco_anterior - x.preco : x.total_anterior - x.total;
-    e.porque.negociar = [mes >= 24 ? Math.floor(mes / 12) + ' anos no ar' : mes >= 3 ? Math.floor(mes) + ' meses no ar' : '', b ? 'baixou ' + brl(ant) : ''].filter(Boolean).join(' · ');
+    e.porque.negociar = [mes >= 24 ? Math.floor(mes / 12) + ' anos no ar' : mes >= 2 ? Math.floor(mes) + ' meses no ar' : mes >= MESES_NEG(x) ? Math.floor(mes * 30) + ' dias no ar' : '', b ? 'baixou ' + brl(ant) : ''].filter(Boolean).join(' · ');
   }
   x._et = e; return e;
 }

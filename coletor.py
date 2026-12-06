@@ -2817,8 +2817,10 @@ def _etiquetas_op(v, vd, mercado, corte):
     sem_data = not v.get("criado") and not v.get("desde") and antigo
     meses = 0 if sem_data or not t else (agora().timestamp() - _ts(t)) / 86400 / 30
     # queda de 3% ou mais (igual a BAIXA_MIN no index.html)
-    baixou = ((v.get("preco_anterior") or 0) > 0 and (v.get("preco") or 0) <= v["preco_anterior"] * 0.97) or              ((v.get("total_anterior") or 0) > 0 and (v.get("total") or 0) <= v["total_anterior"] * 0.97)
-    if meses >= 3 or baixou: tags.add("negociar")
+    baixou = (((v.get("preco_anterior") or 0) > 0 and (v.get("preco") or 0) <= v["preco_anterior"] * 0.97)
+              or ((v.get("total_anterior") or 0) > 0 and (v.get("total") or 0) <= v["total_anterior"] * 0.97))
+    # tempo no ar: compra 3 meses; aluguel 45 dias (1,5 mês), porque aluguel parado há mais de um mês já é sinal (igual a MESES_NEG no index.html)
+    if meses >= (3 if vd else 1.5) or baixou: tags.add("negociar")
     return tags
 
 def _filtro_oport(d, itens_preset, mercado):
