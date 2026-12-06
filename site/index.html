@@ -960,9 +960,11 @@ function aplicarMarcacao(id){
   if (st.soFav && st.vista !== 'mapa') { visiveis = filtrar(); desenharMapa(); }
   pintarPino(id);
   const m = marcadores.get(id);
-  if (m && m.isPopupOpen()) m.getPopup().setContent(popup(x));
-  document.querySelectorAll(`.card [data-id="${CSS.escape(id)}"]`).forEach(el => {
-    const c = el.closest('.card'); if (c && !c.dataset.trocado) { c.dataset.trocado = 1; c.outerHTML = card(x); }
+  // troca só a barra de botões: refazer o balão ou o cartão inteiro voltava a foto para a primeira e a rolagem para o topo
+  if (m && m.isPopupOpen()) { const b = m.getPopup().getElement()?.querySelector('.barra'); if (b) b.outerHTML = barra(x, true); }
+  document.querySelectorAll(`.card[data-cid="${CSS.escape(id)}"]`).forEach(c => {
+    c.classList.toggle('oculto', oculto(x)); c.classList.toggle('aberto', aberto(x));
+    const b = c.querySelector('.barra'); if (b) b.outerHTML = barra(x);
   });
   pintarMostrar();
 }
