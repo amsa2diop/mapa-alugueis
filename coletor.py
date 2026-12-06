@@ -2580,7 +2580,7 @@ def coletar_venda(estado, t, parte):
     except Exception as e:
         log("Venda Chaves na Mão falhou:", repr(e)[:150])
     unica = {0: ("QuintoAndar", lambda: _qa_venda(perim)), 1: ("Imobiliárias", lambda: coletar_imobiliarias_venda() + venda_imob_rio()),
-             2: ("Loft", coletar_loft_venda), 3: ("OLX", coletar_olx_venda)}.get(parte)
+             3: ("OLX", coletar_olx_venda)}.get(parte)   # Loft (parte 2) fora: 403 e robots.txt, ver acima
     olx_recente = any(v.get("fonte") == "OLX" and v.get("lido") and t - datetime.fromisoformat(v["lido"]) < timedelta(hours=20)
                       for v in antigo.values())
     if unica and not (unica[0] == "OLX" and olx_recente):   # OLX: no máximo uma leitura por dia (bloqueia fácil)
@@ -2816,7 +2816,8 @@ def _etiquetas_op(v, vd, mercado, corte):
     t = v.get("desde") or v.get("criado") or v.get("primeiro")
     sem_data = not v.get("criado") and not v.get("desde") and antigo
     meses = 0 if sem_data or not t else (agora().timestamp() - _ts(t)) / 86400 / 30
-    baixou = (v.get("preco_anterior") and (v.get("preco") or 0) < v["preco_anterior"]) or (v.get("total_anterior") and (v.get("total") or 0) < v["total_anterior"])
+    # queda de 3% ou mais (igual a BAIXA_MIN no index.html)
+    baixou = ((v.get("preco_anterior") or 0) > 0 and (v.get("preco") or 0) <= v["preco_anterior"] * 0.97) or              ((v.get("total_anterior") or 0) > 0 and (v.get("total") or 0) <= v["total_anterior"] * 0.97)
     if meses >= 3 or baixou: tags.add("negociar")
     return tags
 
@@ -3005,7 +3006,7 @@ def gerar_site(estado, meta):
     lim_olx = t - timedelta(hours=OLX_VALIDADE_HORAS)
     perim = ler_perimetro()
     def entra(v):
-        if v["fonte"] in ("OLX", "Imovelweb") and datetime.fromisoformat(v["visto"]) < lim_olx:   # leitura velha demais: não mostra
+        if v["fonte"] in ("OLX", "Imovelweb", "Loft") and datetime.fromisoformat(v["visto"]) < lim_olx:   # leitura velha demais: não mostra
             return False
         if not passa_filtro(v):  # regras novas valem também para o que já estava guardado
             return False
@@ -3303,9 +3304,10 @@ def main():
         except Exception as e:
             log("Imobiliárias falhou:", repr(e)); registra("Imobiliárias", False, obs=str(e)[:200])
 
-    # Loft: a cada 3 h (volume pequeno no RJ)
+    # Loft: FORA desde 06/12/2026. O site passou a responder 403 ao coletor (no GitHub e no PC) e o robots.txt
+    # proíbe "?pagina=" (a busca só traz a 1ª página sem isso). Não contornar. Os anúncios antigos somem em 3 dias.
     ult = fontes.get("Loft", {}).get("sucesso")
-    if not ult or t - datetime.fromisoformat(ult) > timedelta(hours=LOFT_HORAS) or "--completo" in sys.argv:
+    if False and (not ult or t - datetime.fromisoformat(ult) > timedelta(hours=LOFT_HORAS) or "--completo" in sys.argv):
         try:
             n = mesclar(estado, coletar_loft(), t, fonte_completa="Loft")
             registra("Loft", True, n)

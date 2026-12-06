@@ -559,7 +559,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <div class="nota">Para ver só as oportunidades, escolha “Oportunidades” em Mostrar (ou no botão do topo do mapa).
         <b>Sua cara</b>: pelo menos 2 de 3: 70 m² ou mais; condomínio de R$ 300 a 700; taco, janelão, varanda, escada/sem elevador, pé-direito alto ou prédio antigo no texto (só 1 em cada 5 anúncios traz texto).
         <b>Preço abaixo</b>: compara o R$/m² com o de anúncios parecidos ao redor (raio de 500 m, área e condomínio parecidos; se faltar base, 1 km ou o bairro) em todo o mercado coletado. Como dentro do seu teto quase tudo já fica abaixo do mercado, a etiqueta vai para os 25% da sua lista que estão mais abaixo dos vizinhos.
-        <b>Negociável</b>: 3 meses ou mais no ar, ou já baixou o preço.</div>
+        <b>Negociável</b>: 3 meses ou mais no ar, ou já baixou o preço em 3% ou mais.</div>
     </div>
     <div class="grupo">
       <h3>Mostrar</h3>
@@ -1161,7 +1161,9 @@ function desconto(x){
   const d = 1 - valor(x) / x.area / r.md;
   return d > 0.6 ? null : d;
 }
-const baixou = x => (x.preco_anterior && x.preco < x.preco_anterior) || (x.total_anterior && x.total < x.total_anterior);
+// para a etiqueta Negociável só conta queda de 3% ou mais (R$ 50 num aluguel de R$ 3.000 não é sinal de negociação); o selo segue mostrando qualquer queda
+const BAIXA_MIN = 0.03;
+const baixou = x => (x.preco_anterior > 0 && x.preco <= x.preco_anterior * (1 - BAIXA_MIN)) || (x.total_anterior > 0 && x.total <= x.total_anterior * (1 - BAIXA_MIN));
 /* ---------- oportunidades: três etiquetas ----------
    a sua cara: pelo menos 2 de 3 — amplo (70 m²+), condomínio de R$ 300 a 700, palavra no texto (taco, janelão, varanda, escada…)
    preço abaixo: R$/m² 10% ou mais abaixo da mediana do bairro
