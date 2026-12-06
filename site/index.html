@@ -540,13 +540,13 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="grupo">
       <h3>Oportunidades</h3>
       <div class="rot-sub">Etiquetas que contam <small>(ligue quantas quiser; nenhuma = as três)</small></div>
-      <div class="chips" id="fOpTags"><button data-v="cara">A sua cara</button><button data-v="preco">Preço abaixo</button><button data-v="negociar">Para negociar</button></div>
+      <div class="chips" id="fOpTags"><button data-v="cara">Sua cara</button><button data-v="preco">Preço abaixo</button><button data-v="negociar">Negociável</button></div>
       <div class="rot-sub">Precisa ter</div>
       <div class="chips" id="fOpModo"><button data-v="qualquer">Qualquer uma</button><button data-v="duas">2 ou mais</button><button data-v="todas">Todas as escolhidas</button></div>
       <div class="nota">Para ver só as oportunidades, escolha “Oportunidades” em Mostrar (ou no botão do topo do mapa).
-        <b>A sua cara</b>: pelo menos 2 de 3: 70 m² ou mais; condomínio de R$ 300 a 700; taco, janelão, varanda, escada/sem elevador, pé-direito alto ou prédio antigo no texto (só 1 em cada 5 anúncios traz texto).
-        <b>Preço abaixo</b>: R$/m² 10% ou mais abaixo da mediana dos anúncios do mesmo bairro, tipo e negócio que passam nos seus filtros (bairro com 6+). Comparar com o bairro inteiro não serve: dentro do seu teto quase tudo já fica abaixo. Essa diferença aparece só como informação.
-        <b>Para negociar</b>: 3 meses ou mais no ar, ou já baixou o preço.</div>
+        <b>Sua cara</b>: pelo menos 2 de 3: 70 m² ou mais; condomínio de R$ 300 a 700; taco, janelão, varanda, escada/sem elevador, pé-direito alto ou prédio antigo no texto (só 1 em cada 5 anúncios traz texto).
+        <b>Preço abaixo</b>: compara o R$/m² com o de anúncios parecidos ao redor (raio de 500 m, área e condomínio parecidos; se faltar base, 1 km ou o bairro) em todo o mercado coletado. Como dentro do seu teto quase tudo já fica abaixo do mercado, a etiqueta vai para os 25% da sua lista que estão mais abaixo dos vizinhos.
+        <b>Negociável</b>: 3 meses ou mais no ar, ou já baixou o preço.</div>
     </div>
     <div class="grupo">
       <h3>Mostrar</h3>
@@ -610,7 +610,7 @@ dialog p{font-size:13px;color:var(--ink2)}
           <option value="total">Menor valor</option>
           <option value="m2">Menor R$/m²</option>
           <option value="area">Maior área</option>
-          <option value="desconto">Mais abaixo do m² do bairro</option>
+          <option value="desconto">Mais abaixo do m² dos vizinhos</option>
           <option value="oport">Mais etiquetas de oportunidade</option>
         </select>
       </div>
@@ -1151,34 +1151,61 @@ const PALAVRAS = [   // [rótulo, expressão no texto sem acento]
   ['taco', /\btacos?\b/], ['janelão', /janel(ao|oes)|janelas (amplas|grandes)|janela ampla/], ['varanda', /varand/],
   ['sem elevador', /sem elevador|nao (tem|possui) elevador|\bescadas?\b(?! (de incendio|rolante))/],
   ['pé-direito alto', /pe[- ]direito/], ['prédio antigo', /\boriginal|predio antigo|classico|art deco|anos (40|50|60|70)/]];
-const ETQ = {cara:'A sua cara', preco:'Preço abaixo', negociar:'Para negociar'};
-// "preço abaixo" compara com o que passa nos seus filtros, no mesmo bairro: dentro do seu teto quase tudo já fica
-// abaixo da mediana do bairro inteiro, então essa comparação geral vai só como informação
-let cachePool = {k: null, m: new Map(), g: 0};
+const ETQ = {cara:'Sua cara', preco:'Preço abaixo', negociar:'Negociável'};
+// "preço abaixo": mede cada anúncio contra os vizinhos parecidos (raio de 500 m, área ±30%, condomínio ±40%, que indica
+// o padrão do prédio) em todo o mercado coletado; a etiqueta vai para os 25% da sua lista que estão mais abaixo dos vizinhos
+let gradeViz = {k: null, g: new Map()};
+const celViz = (a, b) => Math.floor(a / 0.005) + ':' + Math.floor(b / 0.005);
+function grade(){
+  const k = DADOS.gerado + ':' + DADOS.anuncios.length;
+  if (gradeViz.k === k) return gradeViz.g;
+  const g = new Map();
+  for (const x of DADOS.anuncios) {
+    if (x.fonte === 'Caixa' || !x.area || x.area < 20 || !valor(x) || x.lat == null || x.aprox) continue;
+    const c = (x.neg || 'aluguel') + '|' + (x.tipo || 'Apartamento') + '|' + celViz(x.lat, x.lng);
+    if (!g.has(c)) g.set(c, []); g.get(c).push(x);
+  }
+  gradeViz = {k, g}; return g;
+}
+const mediana = l => { l.sort((a, b) => a - b); const h = l.length >> 1; return l.length % 2 ? l[h] : (l[h - 1] + l[h]) / 2; };
+function vizinhos(x, raio, comCond){
+  const g = grade(), cy = Math.floor(x.lat / 0.005), cx = Math.floor(x.lng / 0.005), l = [], ids = new Set([x.id].concat(x.iguais || []));
+  const pre = (x.neg || 'aluguel') + '|' + (x.tipo || 'Apartamento') + '|', n = Math.ceil(raio / 500);
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const y of g.get(pre + (cy + i) + ':' + (cx + j)) || []) {
+    if (ids.has(y.id) || Math.abs(y.area / x.area - 1) > 0.3) continue;
+    const dy = (y.lat - x.lat) * 111e3, dx = (y.lng - x.lng) * 102e3; if (dy * dy + dx * dx > raio * raio) continue;
+    if (comCond && !(y.condominio && Math.abs(y.condominio / x.condominio - 1) <= 0.4)) continue;
+    l.push(valor(y) / y.area);
+  }
+  return l;
+}
+// desconto em relação aos vizinhos: tenta 500 m com condomínio parecido, depois 1 km, depois sem condomínio; por fim o bairro
+function descLocal(x){
+  grade(); const k = gradeViz.k;
+  if (x._dl && x._dl.k === k && k) return x._dl.v;
+  let v = null;
+  if (x.area >= 20 && valor(x)) {
+    if (x.lat != null && !x.aprox) for (const [raio, cc, txt] of [[500, true, 'num raio de 500 m, com condomínio parecido'], [1000, true, 'num raio de 1 km, com condomínio parecido'], [500, false, 'num raio de 500 m']]) {
+      if (cc && !x.condominio) continue;
+      const l = vizinhos(x, raio, cc); if (l.length >= 6) { const md = mediana(l); v = {d: 1 - valor(x) / x.area / md, md, n: l.length, txt}; break; }
+    }
+    if (!v) { const r = refDe(x); if (r) v = {d: 1 - valor(x) / x.area / r.md, md: r.md, n: r.n, txt: 'no bairro todo'}; }
+    if (v && v.d > 0.6) v = null;   // mais de 60% abaixo: quase sempre erro no anúncio
+  }
+  x._dl = {k: gradeViz.k, v}; return v;
+}
+// corte da etiqueta: os 25% da lista atual (seus filtros) mais abaixo dos vizinhos, e nunca menos de 10%
+let cachePool = {k: null, corte: 1, g: 0};
 function poolRef(){
+  grade();
   const {visao, ordem, vista, colunas, opTags, opModo, ...resto} = st;
-  const k = [DADOS.gerado, DADOS.anuncios.length, JSON.stringify(resto), feicoes().map(f => f.properties.ativo !== false ? 1 : 0).join(''), typeof consulta === 'undefined' ? '' : JSON.stringify(consulta)].join('|');
+  const k = [DADOS.gerado, DADOS.anuncios.length, JSON.stringify(resto), feicoes().map(f => f.properties.ativo !== false ? 1 : 0).join(''), JSON.stringify(consulta)].join('|');
   if (cachePool.k === k) return cachePool;
   st.visao = 'todos';
   let L; try { L = filtrar(); } finally { st.visao = visao; }
-  const g = new Map();
-  for (const x of L) {
-    if (x.fonte === 'Caixa' || !x.area || x.area < 20 || !x.bairro || !valor(x)) continue;
-    const c = chaveComp(x); if (!g.has(c)) g.set(c, []); g.get(c).push(valor(x) / x.area);
-  }
-  const m = new Map();
-  for (const [c, l] of g) {
-    if (l.length < 6) continue;
-    l.sort((a, b) => a - b); const h = l.length >> 1;
-    m.set(c, {md: l.length % 2 ? l[h] : (l[h - 1] + l[h]) / 2, n: l.length});
-  }
-  cachePool = {k, m, g: cachePool.g + 1}; return cachePool;
-}
-function descPool(x){
-  if (!x.area || x.area < 20 || !x.bairro || !valor(x)) return null;
-  const r = poolRef().m.get(chaveComp(x)); if (!r) return null;
-  const d = 1 - valor(x) / x.area / r.md;
-  return d > 0.6 ? null : {d, md: r.md, n: r.n};
+  const ds = L.map(x => descLocal(x)).filter(Boolean).map(v => v.d).sort((a, b) => b - a);
+  const corte = ds.length >= 8 ? Math.max(0.1, ds[Math.floor(ds.length * 0.25)]) : 0.1;
+  cachePool = {k, corte, g: cachePool.g + 1}; return cachePool;
 }
 function etiquetas(x){
   const k = poolRef().g;
@@ -1193,11 +1220,12 @@ function etiquetas(x){
     e.porque.cara = [amplo ? x.area + ' m²' : '', cond ? 'cond. ' + brl(c) : ''].filter(Boolean).concat(pal).join(' · ');
   }
   // preço abaixo
-  const p = descPool(x), dm = desconto(x);
-  if (p && p.d >= 0.1) {
-    e.tags.push('preco'); e.d = p.d;
-    e.porque.preco = `${Math.round(p.d * 100)}% abaixo no m²`;
-    e.dica = `R$/m² ${Math.round(p.d * 100)}% abaixo da mediana dos ${p.n} anúncios de ${x.bairro} que passam nos seus filtros (${brl(p.md)}/m²)` + (dm != null && dm > 0 ? `; ${Math.round(dm * 100)}% abaixo do bairro todo` : '');
+  const p = descLocal(x), corte = poolRef().corte;
+  if (p) e.d = p.d;
+  if (p && p.d >= corte) {
+    e.tags.push('preco');
+    e.porque.preco = `${Math.round(p.d * 100)}% abaixo ${p.txt === 'no bairro todo' ? 'do bairro' : 'dos vizinhos'}`;
+    e.dica = `R$/m² ${Math.round(p.d * 100)}% abaixo da mediana de ${p.n} anúncios parecidos ${p.txt} (${brl(p.md)}/m²). Entre os seus filtros, a etiqueta vai para os 25% mais abaixo: hoje, ${Math.round(corte * 100)}% ou mais.`;
   }
   // para negociar
   const mes = semData(x) ? 0 : horas(desdeDe(x)) / 720, b = baixou(x);
@@ -1224,7 +1252,7 @@ function ordenar(l){
     total: (a, b) => valor(a) - valor(b),
     m2: (a, b) => (a.area ? valor(a) / a.area : 1e9) - (b.area ? valor(b) / b.area : 1e9),
     area: (a, b) => (b.area || 0) - (a.area || 0),
-    desconto: (a, b) => (desconto(b) ?? -9) - (desconto(a) ?? -9),
+    desconto: (a, b) => (descLocal(b)?.d ?? -9) - (descLocal(a)?.d ?? -9),
     oport: (a, b) => etiquetas(b).tags.length - etiquetas(a).tags.length || (etiquetas(b).d || 0) - (etiquetas(a).d || 0)
   };
   return l.sort(f[st.ordem] || f.novo);
