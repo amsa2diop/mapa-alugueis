@@ -2567,7 +2567,7 @@ $('#ruaNova').addEventListener('submit', e => {
 });
 
 /* ================= filtros salvos (presets) ================= */
-const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo', 'semArea'];
+const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'];
 const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
 let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
 const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -2585,7 +2585,7 @@ const favDe = d => !!d.soFav || d.visao === 'fav';
 const oportDe = d => !!d.soOport || d.visao === 'oport';
 function assinatura(d){
   const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
-  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), favDe(d), oportDe(d), !!d.perim, f.area, d.semArea !== false, oportDe(d) && [(d.opTags || []).slice().sort().join(), d.opModo || 'qualquer'],
+  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), favDe(d), oportDe(d), !!d.perim, f.area, d.semArea !== false, d.neg !== 'aluguel' && [d.cx || 'junto', !!d.cxVdo, !!d.cxSfi], oportDe(d) && [(d.opTags || []).slice().sort().join(), d.opModo || 'qualquer'],
     vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
     (d.fontes || []).filter(f => FONTES.includes(f)).sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
 }
@@ -2599,6 +2599,9 @@ function resumo(d){
   if ((vd || d.detalhe) && tem('condominio')) P('.duplo[data-k=condominio]', 'Condomínio: ' + textoFaixa('condominio', f.condominio));
   if (tem('area')) P('.duplo[data-k=area]', 'Área: ' + textoFaixa('area', f.area));
   if (d.semArea === false) P('#rotSemArea', 'Sem os anúncios sem área');
+  if (vd && (d.cx || 'junto') !== 'junto') P('#fCx', {so:'Só imóveis da Caixa', sem:'Sem os imóveis da Caixa'}[d.cx]);
+  if (vd && d.cx !== 'sem' && d.cxVdo) P('#fCxVdo', 'Caixa: só Venda Direta Online');
+  if (vd && d.cx !== 'sem' && d.cxSfi) P('#fCxSfi', 'Caixa: com leilão SFI');
   if (d.tipo !== 'todos') P('#fTipo', d.tipo);
   if (d.quartos) P('#fQuartos', d.quartos + '+ quartos');
   if (d.banheiros) P('#fBanheiros', d.banheiros + '+ banheiros');
@@ -2632,7 +2635,7 @@ function novosPresets(){
   const k = [DADOS.gerado, DADOS.anuncios.length, Object.keys(MEM.favoritos).length, Object.keys(MEM.vistos).length,
              L.map(p => p.id + ':' + p.t + ':' + (MEM.visitas['preset__' + p.id] || 0)).join()].join('|');
   if (cacheNovos.k === k) return cacheNovos.v;
-  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea'].forEach(c => guarda[c] = st[c]);
+  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'].forEach(c => guarda[c] = st[c]);
   const ativo = feicoes().map(f => f.properties.ativo), cons = consulta, out = {};
   let novaBase = false, precisaVenda = false;
   try {
@@ -2646,6 +2649,7 @@ function novosPresets(){
       if (d.neg && d.neg !== 'aluguel' && !VENDA_L) precisaVenda = true;
       CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; });
       st.semArea = d.semArea !== false;   // filtro salvo antes da opção existir: mostra os sem área
+      st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi;   // idem para as opções da Caixa
       st.visao = 'todos'; st.soOport = oportDe(d); st.novo = 0; st.soFav = false; st.ocultos = 'esconder'; st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
       st.faixas = Object.assign({}, guarda.faixas, d.faixas);
       st.fontes = d.fontes ? d.fontes.filter(f => FONTES.includes(f)) : guarda.fontes;
@@ -2765,6 +2769,7 @@ function aplicarPreset(id){
   const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
   st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer'; st.semArea = d.semArea !== false;
+  st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi;
   st.visao = visaoDe(d); st.soFav = favDe(d); st.soOport = oportDe(d);
   st.faixas = Object.assign({}, st.faixas, d.faixas);
   if (d.fontes) st.fontes = d.fontes.filter(f => FONTES.includes(f));

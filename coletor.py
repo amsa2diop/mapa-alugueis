@@ -2725,6 +2725,7 @@ def _passa_preset(v, d, venda, perim_sel, ruas):
         a, b = (fx.get(k) or [0, LIM_FAIXA[k]])[:2]
         return x >= a and (b >= LIM_FAIXA[k] or x <= b)
     if d.get("fontes") and v.get("fonte") not in d["fontes"]: return False
+    if venda and d.get("cx") == "so" and v.get("fonte") != "Caixa": return False   # filtro "Só da Caixa"
     if venda:
         if not (faixa("preco", v.get("preco") or 0) and faixa("condominio", v.get("condominio") or 0)): return False
     else:
