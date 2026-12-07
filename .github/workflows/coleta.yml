@@ -119,7 +119,7 @@ jobs:
           gzip -c dados/anuncios.json > estado/anuncios.json.gz
           if [ -s dados/venda.json ]; then gzip -c dados/venda.json > estado/venda.json.gz; fi
           if [ -s dados/imobrio.json ]; then gzip -c dados/imobrio.json > estado/imobrio.json.gz; fi
-          for f in meta.json geocache.json perimetro.json sumidos.json alertas.json caixa.json coletor.log; do cp "dados/$f" estado/ 2>/dev/null || true; done
+          for f in meta.json geocache.json perimetro.json sumidos.json alertas.json caixa.json ruas_osm.json coletor.log; do cp "dados/$f" estado/ 2>/dev/null || true; done
           cd estado
           git add -A
           git commit -q --amend -m "estado" || exit 0

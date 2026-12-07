@@ -2609,39 +2609,83 @@ def coletar_venda(estado, t, parte):
         dict(Counter(v["fonte"] for v in saida.values())))
     return saida
 
-def corrigir_ruas(itens, limite=150):
-    """A rua escrita no anúncio vale mais que a coordenada da fonte: se o ponto cai a mais de 1 km
-    dessa rua (no OpenStreetMap), o anúncio passa a ficar na rua, como localização aproximada."""
+# Traçado das ruas (OpenStreetMap, via Overpass): baixado 1 vez por mês para a área do mapa.
+RUAS_OSM = DADOS / "ruas_osm.json"
+RUAS_BBOX = (-23.00, -43.29, -22.87, -43.08)   # sul, oeste, norte, leste: Tijuca à Zona Sul e Niterói (Centro a Icaraí)
+_PREP_RUA = {"de", "da", "do", "das", "dos", "e"}
+
+def _nome_rua(end):
+    """Nome da rua para comparar com o OpenStreetMap: sem tipo (Rua, Av.), sem "de/da/do", sem número."""
+    p = [w for w in _partes_rua(end)[1].split() if w not in _PREP_RUA]
+    if len(p) > 1 and p[0] in _TIPOS_RUA: p = p[1:]   # "Rua Ladeira do Castro"
+    return " ".join(p)
+
+def _ruas_osm(t=None):
+    d = carregar(RUAS_OSM, {})
+    t = t or agora()
+    if d.get("ruas") and d.get("lido") and t - datetime.fromisoformat(d["lido"]) < timedelta(days=30):
+        return d["ruas"]
+    q = '[out:json][timeout:180];way["highway"]["name"](%s,%s,%s,%s);out geom qt;' % RUAS_BBOX
+    try:
+        req = urllib.request.Request("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": q}).encode(),
+                                     headers={"User-Agent": "amsa-imoveis/1.0 (mapa de anuncios; uso mensal)"})
+        with urllib.request.urlopen(req, timeout=240) as r:
+            el = json.load(r).get("elements") or []
+    except Exception as e:
+        log("Ruas OSM: não consegui baixar o traçado:", repr(e)[:120]); return d.get("ruas") or {}
+    ruas = {}
+    for w in el:
+        n = _nome_rua(w["tags"]["name"])
+        if n and len(w.get("geometry") or []) > 1:
+            ruas.setdefault(n, []).append([[round(g["lat"], 5), round(g["lon"], 5)] for g in w["geometry"]])
+    if len(ruas) > 1000:
+        salvar(RUAS_OSM, {"lido": iso(t), "ruas": ruas}); log(f"Ruas OSM: {len(ruas)} nomes de rua baixados")
+        return ruas
+    return d.get("ruas") or {}
+
+def _perto_da_rua(lat, lng, linhas):
+    """Distância (m) do ponto até a rua e o ponto da rua mais próximo."""
     import math
-    cache = carregar(GEOCACHE, {})
-    novas = movidos = 0
+    kx, ky = math.cos(math.radians(lat)) * 111320, 110574
+    melhor, ponto = float("inf"), None
+    for L in linhas:
+        for (a, b), (c, d) in zip(L, L[1:]):
+            ax, ay, bx, by = (b - lng) * kx, (a - lat) * ky, (d - lng) * kx, (c - lat) * ky
+            dx, dy = bx - ax, by - ay; l2 = dx * dx + dy * dy
+            u = 0 if not l2 else max(0.0, min(1.0, -(ax * dx + ay * dy) / l2))
+            px, py = ax + u * dx, ay + u * dy; dd = px * px + py * py
+            if dd < melhor: melhor, ponto = dd, (lat + py / ky, lng + px / kx)
+    return math.sqrt(melhor), ponto
+
+def corrigir_ruas(itens, limite=None):
+    """A rua escrita no anúncio vale mais que a coordenada da fonte. Com o traçado das ruas do OpenStreetMap, confere se o
+    ponto está na rua do anúncio; se não está, leva o ponto para o lugar mais próximo dessa rua (localização aproximada).
+    Vale para pontos aproximados (centro do bairro, ponto do portal) a partir de 40 m e para os exatos a partir de 150 m."""
+    import difflib
+    ruas = _ruas_osm()
+    if not ruas:
+        return
+    nomes, achar = list(ruas), {}
+    movidos = sem_rua = 0
     for it in itens:
-        rua = (it.get("endereco") or "").strip()
-        if not rua or it.get("lat") is None or it.get("aprox") or not it.get("bairro"):
+        end = (it.get("endereco") or "").strip()
+        if not end or it.get("lat") is None:
             continue
-        nome = re.sub(r"[,;-]\s*\d.*$", "", rua).strip()
-        if len(nome) < 6:
+        n = _nome_rua(end)
+        if len(n) < 4:
             continue
-        ponto = None
-        for onde in (rua, nome):
-            chave = f"{sem_acento(onde + ', ' + it['bairro'])}|{sem_acento(it.get('cidade'))}"
-            if chave not in cache:
-                if novas >= limite:
-                    break
-                novas += 1
-                geocodificar(f"{onde}, {it['bairro']}", it.get("cidade") or "Rio de Janeiro", cache)
-            ponto = cache.get(chave)
-            if ponto:
-                break
-        centro = geocodificar(it["bairro"], it.get("cidade") or "Rio de Janeiro", cache)
-        if not ponto or not centro or abs(ponto[0] - centro[0]) > 0.03 or abs(ponto[1] - centro[1]) > 0.03:
-            continue   # a rua não foi achada perto do bairro: não mexe
-        d = math.hypot((ponto[0] - it["lat"]) * 111000, (ponto[1] - it["lng"]) * 111000 * math.cos(math.radians(it["lat"])))
-        if d > 1000:   # a rua geocodificada é o ponto médio dela; abaixo de 1 km não dá para saber que o anúncio está errado
-            it["lat"], it["lng"], it["aprox"] = ponto[0], ponto[1], True
+        if n not in achar:   # nome igual; senão parecido (grafia, acento, "Lopes/López"); senão o começo do nome
+            c = [n] if n in ruas else difflib.get_close_matches(n, nomes, 4, 0.86)
+            if not c and len(n.split()) >= 2:
+                c = [k for k in nomes if len(k) > len(n) and difflib.SequenceMatcher(None, n, k[:len(n)]).ratio() >= 0.9][:4]
+            achar[n] = c
+        if not achar[n]:
+            sem_rua += 1; continue
+        d, ponto = min((_perto_da_rua(it["lat"], it["lng"], ruas[k]) for k in achar[n]), key=lambda r: r[0])
+        if ponto and (40 if it.get("aprox") else 150) < d < 3000:   # mais de 3 km: rua de mesmo nome em outro lugar; não mexe
+            it["lat"], it["lng"], it["aprox"] = round(ponto[0], 6), round(ponto[1], 6), True
             movidos += 1
-    salvar(GEOCACHE, cache)
-    log(f"Ruas conferidas: {movidos} anúncios movidos para a rua do anúncio ({novas} buscas novas)")
+    log(f"Ruas conferidas: {movidos} anúncios levados para a rua do anúncio; {sem_rua} com rua que não achei no mapa")
 
 # Aba Sites: para os links cujos anúncios a coleta também lê, conta o que apareceu depois da última visita da pessoa.
 # A página compara a data em que a coleta viu cada anúncio pela 1ª vez com o horário em que ela abriu o link.
@@ -2996,10 +3040,18 @@ def gerar_caixa(perim, t):
     d = carregar(CAIXA, {})
     cv = ["id", "fonte", "url", "lat", "lng", "aprox", "neg", "inicial", "preco", "preco_anterior", "avaliacao", "desconto", "financia", "modalidade",
           "area", "quartos", "vagas", "bairro", "cidade", "endereco", "end_completo", "titulo", "descricao", "fotos", "primeiro", "tipo", "anunciante"]
-    saida = []
-    for v in (d.get("itens") or {}).values():
+    saida, itens = [], [dict(v) for v in (d.get("itens") or {}).values()]
+    cn = carregar(BASE / "caixa_notas.json", {})   # leitura manual das matrículas (sem nomes de pessoas)
+    notas, lido_notas = cn.get("notas") or {}, cn.get("lido", "")
+    try:
+        corrigir_ruas(itens)   # a Caixa escreve "R Padre Anchieta": o ponto do bairro vai para a rua certa
+    except Exception as e:
+        log("Ruas (Caixa): falhou:", repr(e)[:150])
+    for v in itens:
         if v.get("lat") is not None and perim and not no_perimetro(v["lat"], v["lng"], perim, 300 if not v.get("aprox") else 900): continue
         e = {k: v[k] for k in cv if v.get(k) not in (None, "", [])}
+        n = notas.get(str(v.get("id", ""))[3:])
+        if n: e["nota_mat"] = dict(n, lido=lido_notas)
         saida.append(e)
     (SITE / "caixa.json").write_text(json.dumps({"gerado": iso(t), "lista_caixa": d.get("gerada", ""), "anuncios": saida},
                                                  ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

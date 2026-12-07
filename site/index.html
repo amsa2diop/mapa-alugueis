@@ -408,6 +408,7 @@ body.com-amp{overflow:hidden}
 .chk-cx small{color:var(--ink3)}
 .cx-rot{margin:4px 0 0;padding-left:18px}.cx-rot li{margin:0 0 6px}
 .cx-info details{margin-top:6px}
+.cx-nota{margin:6px 0 0;padding:6px 8px;border-left:3px solid #339af0;background:rgba(51,154,240,.08);border-radius:4px}.cx-nota ul{margin:4px 0 0;padding-left:18px}
 .cx-info summary{cursor:pointer;font-weight:600}
 .cx-info dl{margin:6px 0 0} .cx-info dt{font-weight:700;margin-top:6px} .cx-info dd{margin:2px 0 0}
 .cx-info{font-size:12px;line-height:1.4;background:#e7f3ff;color:#0b3d66;border-radius:8px;padding:7px 9px;margin:6px 0}
@@ -1082,6 +1083,15 @@ const CX_MODALIDADE = {
   'Leilão SFI': 'SFI quer dizer Sistema de Financiamento Imobiliário. O imóvel era de alguém que o financiou e deixou de pagar; pela Lei 9.514/1997 a Caixa é obrigada a levá-lo a leilão público (1º e 2º leilão, com leiloeiro oficial) antes de poder vendê-lo de outro jeito. Como a retomada é recente, é comum o antigo dono ainda morar lá, e a saída dele (às vezes por ação de reintegração de posse) fica por conta de quem compra.'
 };
 const cxModalidade = x => Object.keys(CX_MODALIDADE).find(k => (x.modalidade || '').startsWith(k));
+// leitura manual da matrícula (caixa_notas.json no coletor), quando existe
+function cxNota(x){
+  const n = x.nota_mat; if (!n) return '';
+  const al = (n.alertas || []).map(a => `<li>${esc(a)}</li>`).join('');
+  return `<div class="cx-nota"><b>Matrícula lida em ${esc(n.lido || '')}</b>
+    <div>Caixa dona desde: ${esc(n.consolidacao || '?')} · Averbação: <b>${esc(n.aver || '?')}</b></div>
+    <div>Notificação do antigo dono: ${esc(n.intimacao || '?')}</div>
+    <div>Pista de ocupação: ${esc(n.pista || '')}</div>${al ? `<ul>${al}</ul>` : ''}</div>`;
+}
 function caixaInfo(x, aberto = false){
   if (x.fonte !== 'Caixa') return '';
   const pct = x.desconto ? ` (${String(x.desconto).replace('.', ',')}% abaixo)` : '';
@@ -1090,10 +1100,12 @@ function caixaInfo(x, aberto = false){
     ? 'No leilão SFI, o edital costuma deixar o condomínio e o IPTU atrasados com quem arremata, sem o teto de 10% das outras modalidades. O valor não é informado: peça ao condomínio e à prefeitura antes de dar lance.'
     : `A regra vem escrita no anúncio da Caixa e muda de imóvel para imóvel. Condomínio atrasado: na regra mais comum o comprador paga até 10% do valor de avaliação (neste imóvel, até ${teto}) e a Caixa paga o que passar disso. IPTU e outros tributos têm regra à parte: em alguns anúncios ficam todos com o comprador; em outros (como nas campanhas recentes) o comprador paga se a dívida for menor que 10% da avaliação e a Caixa paga tudo se for maior. O valor das dívidas não é informado: peça ao condomínio e à prefeitura antes de propor.`;
   return `<div class="cx-info"><b>Caixa · ${esc(x.modalidade || '')}</b><br>Avaliado em ${brl(x.avaliacao || 0)}${pct} · ${x.financia ? 'aceita financiamento' : 'só à vista (recursos próprios)'}
+    ${cxNota(x)}
     <details${aberto ? ' open' : ''}><summary>Como funciona, dívidas e ocupação</summary><dl>
       <dt>Modalidade</dt><dd>${esc(mod ? CX_MODALIDADE[mod] : 'Veja as regras no anúncio da Caixa.')}</dd>
       <dt>Dívidas</dt><dd>${dividas}</dd>
-      <dt>Ocupação</dt><dd>O anúncio da Caixa diz se está ocupado ou desocupado (a planilha diária que a coleta lê não traz isso). Se estiver ocupado, a desocupação fica com o comprador.</dd>
+      <dt>Ocupação</dt><dd>A Caixa não diz se está ocupado; corretores escrevem “poderá estar ocupado” em todos. Se estiver, a desocupação fica com o comprador. A melhor pista na matrícula é a notificação do antigo dono: se ele foi encontrado pessoalmente, é mais provável que more lá; se foi por edital (não encontrado) ou ele morava em outro endereço, é mais provável que esteja vazio. Confirme com o porteiro.</dd>
+      <dt>Averbação dos leilões negativos</dt><dd>O registro, na matrícula, de que os dois leilões obrigatórios não tiveram comprador. “Averbado”: já feito. “Em tratamento”: pedido no cartório. “A realizar”: a Caixa ainda não pediu. Nos imóveis lidos, isso levou de 6 a 12 meses depois de a Caixa virar dona; enquanto não sai, contrato e registro no seu nome tendem a esperar.</dd>
       <dt>Pagamento</dt><dd>${x.financia ? 'Aceita financiamento pela Caixa, além de pagamento à vista.' : 'Só à vista, com recursos próprios (sem financiamento).'}</dd>
       <dt>Antes de propor</dt><dd><ol class="cx-rot">
         <li><b>Matrícula</b> (a “certidão de nascimento” do imóvel no cartório; ${x.id ? `<a href="https://venda-imoveis.caixa.gov.br/editais/matricula/RJ/${esc(x.id.replace(/^cx-/, ''))}.pdf" target="_blank" rel="noopener">baixe aqui, de graça</a>` : 'baixe no anúncio da Caixa'}). Leia as últimas anotações, de baixo para cima: deve aparecer a <b>intimação</b> do antigo dono, depois a <b>consolidação da propriedade</b> em nome da Caixa e o cancelamento da alienação fiduciária (a garantia do financiamento antigo). Faltou um passo, ou há penhora ou ação judicial anotada: desconfie.</li>
@@ -1104,7 +1116,7 @@ function caixaInfo(x, aberto = false){
       </ol></dd>
       <dt>Além do preço</dt><dd>ITBI (3% no Rio e em Niterói) e registro em cartório. Não há direito de arrependimento depois da proposta.</dd>
     </dl></details>
-    ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">Ver na Caixa: ocupação e regra das dívidas ↗</a>` : ''}${CAIXA_DATA ? ` <span>· lista de ${esc(CAIXA_DATA)}</span>` : ''}</div>`;
+    ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">Ver na Caixa: regras, averbação e dívidas ↗</a>` : ''}${CAIXA_DATA ? ` <span>· lista de ${esc(CAIXA_DATA)}</span>` : ''}</div>`;
 }
 function filtrar(){
   const regras = regrasRua();
