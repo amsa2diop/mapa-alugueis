@@ -387,6 +387,12 @@ body.com-amp{overflow:hidden}
 .leaflet-control-attribution{background:color-mix(in srgb,var(--bg) 80%,transparent)!important;color:var(--ink3)!important}
 .leaflet-control-attribution a{color:var(--ink2)!important}
 /* etiqueta de preço no mapa: branca = ainda não aberta; cinza = já aberta */
+.metro{position:absolute;left:0;top:0;transform:translate(-9px,-9px);display:flex;align-items:center;gap:4px;white-space:nowrap;pointer-events:none}
+.metro b{width:18px;height:18px;border-radius:5px;color:#fff;font:800 11px/18px Inter,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.35)}
+.metro span{display:none;font:700 11px/1.2 Inter,system-ui,sans-serif;color:#222;background:rgba(255,255,255,.88);padding:1px 5px;border-radius:4px}
+.metro-nomes .metro span{display:inline}
+:root[data-theme="dark"] .metro span{color:#eee;background:rgba(20,20,20,.85)}
+:root[data-theme="dark"] .metro b{box-shadow:0 0 0 2px #1a1a1a,0 1px 4px rgba(0,0,0,.5)}
 .etq{position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:3px 8px 3px 6px;border-radius:999px;background:#fff;color:#141414;border:2px solid transparent;box-shadow:0 0 0 1px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.22);font:700 12px/1.3 Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;cursor:pointer}
 .etq i{width:8px;height:8px;border-radius:50%;flex:none}
 .etq.op i{width:9px;height:9px;border-radius:1.5px;transform:rotate(45deg);margin:0 1px;box-shadow:0 0 0 1.5px #fff,0 0 0 2.5px rgba(0,0,0,.45)}
@@ -1633,6 +1639,16 @@ function trocarMapaBase(){
     {attribution:'© OpenStreetMap', maxZoom:20, maxNativeZoom:19, className:'osm-cinza'}).addTo(mapa);
   rotulos = null;
 }
+// estações de metrô (OpenStreetMap, 06/12/2026; Gávea fora porque não foi inaugurada): referência fixa no mapa,
+// abaixo dos pinos e sem receber toque; o nome aparece de perto (zoom 14,5+). Cores das linhas 1, 2 e 4 do MetrôRio
+const METRO = [["Cardeal Arcoverde",-22.96382,-43.18137,1],["Estácio",-22.91354,-43.20657,1],["Catete",-22.92595,-43.17655,1],["Botafogo",-22.95037,-43.1842,1],["São Francisco Xavier",-22.92058,-43.22367,1],["Afonso Pena",-22.91845,-43.21775,1],["Coelho Neto",-22.83187,-43.34292,2],["Acari",-22.825,-43.3493,2],["Engenheiro Rubens Paiva",-22.8163,-43.35848,2],["Thomáz Coelho",-22.8626,-43.30679,2],["Vicente de Carvalho",-22.85404,-43.31315,2],["Irajá",-22.84802,-43.32327,2],["Colégio",-22.84266,-43.33455,2],["Maria da Graça",-22.88149,-43.26019,2],["Del Castilho",-22.87928,-43.27193,2],["Inhaúma",-22.87457,-43.28346,2],["Engenho da Rainha",-22.86792,-43.29738,2],["Maracanã",-22.90972,-43.23389,2],["Triagem",-22.89685,-43.24448,2],["São Cristóvão",-22.90969,-43.22099,2],["Praça Onze",-22.90992,-43.20028,1],["Carioca",-22.90757,-43.17804,1],["Cantagalo",-22.97549,-43.19446,1],["Siqueira Campos",-22.96731,-43.18734,1],["Cidade Nova",-22.90875,-43.2063,2],["Saens Peña",-22.92417,-43.23257,1],["Uruguai",-22.93094,-43.23825,1],["Antero de Quental",-22.98454,-43.22363,4],["Jardim de Alah",-22.98373,-43.21627,4],["Nossa Senhora da Paz",-22.98372,-43.20602,4],["Pavuna",-22.80632,-43.36548,2],["Central do Brasil",-22.90461,-43.19106,1],["General Osório",-22.98212,-43.19644,1],["São Conrado",-22.99123,-43.25503,4],["Jardim Oceânico",-23.00683,-43.31096,4],["Glória",-22.92063,-43.17662,1],["Presidente Vargas",-22.90329,-43.1862,1],["Uruguaiana",-22.90289,-43.1818,1],["Largo do Machado",-22.93114,-43.17768,1],["Cinelândia",-22.9109,-43.17568,1],["Flamengo",-22.93718,-43.17854,1]];
+const COR_LINHA = {1:'#f08a24', 2:'#1f9d55', 4:'#d4a900'};
+mapa.createPane('metro').style.zIndex = 450;   // acima das áreas desenhadas, abaixo dos pinos (600)
+mapa.getPane('metro').style.pointerEvents = 'none';
+const camadaMetro = L.layerGroup(METRO.map(([n, la, lo, l]) => L.marker([la, lo], {pane:'metro', interactive:false, keyboard:false,
+  icon: L.divIcon({className:'', iconSize:null, html:`<div class="metro"><b style="background:${COR_LINHA[l]}">M</b><span>${n}</span></div>`})}))).addTo(mapa);
+const nomesMetro = () => mapa.getContainer().classList.toggle('metro-nomes', mapa.getZoom() >= 14.5);
+mapa.on('zoomend', nomesMetro); nomesMetro();
 // agrupamento do Leaflet.markercluster: agrupa o que está próximo em qualquer zoom;
 // no zoom máximo, pinos no mesmo endereço se abrem em leque ao clicar
 // raio do agrupamento por zoom: longe continua 58 px; de perto encolhe até 15 px (≈ 2 zooms a menos para desagregar)
@@ -2341,7 +2357,15 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); e.stopPropagation();
   completarFotos(carr); trocarFoto(carr, e.key === 'ArrowLeft' ? -1 : 1);
 }, true);
-document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('#videoTela')) fecharVideo(); else fecharAmpliado(); });
+// Esc fecha uma coisa por vez: o vídeo, depois o anúncio ampliado, depois o balão aberto no mapa
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const el = document.activeElement;
+  if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;   // os campos tratam o próprio Esc
+  if ($('#videoTela')) fecharVideo();
+  else if ($('#ampTela')) fecharAmpliado();
+  else if (document.querySelector('.leaflet-popup')) mapa.closePopup();
+});
 function verNoMapa(x){
   if (x.lat == null) return;
   trocarVista('mapa');
