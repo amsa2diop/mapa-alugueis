@@ -2733,6 +2733,7 @@ def _passa_preset(v, d, venda, perim_sel, ruas):
     if d.get("banheiros") and v.get("banheiros") and v["banheiros"] < d["banheiros"]: return False
     if d.get("vagas") and (v.get("vagas") or 0) < d["vagas"]: return False
     if v.get("area") and not faixa("area", v["area"]): return False
+    if not v.get("area") and d.get("semArea") is False: return False   # "Mostrar anúncios sem área informada" desmarcado
     if d.get("tipo", "todos") != "todos" and (v.get("tipo") or "Apartamento") != d["tipo"]: return False
     if d.get("quartos") and v.get("quartos") and v["quartos"] < d["quartos"]: return False
     if ruas and v.get("endereco"):

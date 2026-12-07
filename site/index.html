@@ -535,6 +535,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <h3>Área</h3>
       <div class="faixa"><span>Metragem</span><b class="num" id="o_area"></b></div>
       <div class="duplo" data-k="area" data-min="0" data-max="300" data-step="5"></div>
+      <label class="chk-cx" id="rotSemArea"><input type="checkbox" id="fSemArea" checked> Mostrar anúncios sem área informada</label>
     </div>
     <div class="grupo">
       <h3>Tipo</h3>
@@ -1106,7 +1107,7 @@ function filtrar(){
                        : naFaixa('total', x.total) && (!st.detalhe || naFaixa('aluguel', x.aluguel) && naFaixa('condominio', x.condominio || 0))) &&
     (!st.banheiros || !x.banheiros || x.banheiros >= st.banheiros) &&   // sem banheiros informados: fica
     (!st.vagas || (x.vagas || 0) >= st.vagas) &&
-    (!x.area || naFaixa('area', x.area)) &&            // sem metragem informada: fica
+    (x.area ? naFaixa('area', x.area) : st.semArea !== false) &&   // sem metragem informada: aparece, a não ser que a pessoa desmarque
     (st.tipo === 'todos' || (x.tipo || 'Apartamento') === st.tipo) &&
     (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
     (!st.novo || naData(x, st.novo)) &&
@@ -1642,11 +1643,13 @@ function trocarMapaBase(){
 // estações de metrô (OpenStreetMap, 06/12/2026; Gávea fora porque não foi inaugurada): referência fixa no mapa,
 // abaixo dos pinos e sem receber toque; o nome aparece de perto (zoom 14,5+). Cores das linhas 1, 2 e 4 do MetrôRio
 const METRO = [["Cardeal Arcoverde",-22.96382,-43.18137,1],["Estácio",-22.91354,-43.20657,1],["Catete",-22.92595,-43.17655,1],["Botafogo",-22.95037,-43.1842,1],["São Francisco Xavier",-22.92058,-43.22367,1],["Afonso Pena",-22.91845,-43.21775,1],["Coelho Neto",-22.83187,-43.34292,2],["Acari",-22.825,-43.3493,2],["Engenheiro Rubens Paiva",-22.8163,-43.35848,2],["Thomáz Coelho",-22.8626,-43.30679,2],["Vicente de Carvalho",-22.85404,-43.31315,2],["Irajá",-22.84802,-43.32327,2],["Colégio",-22.84266,-43.33455,2],["Maria da Graça",-22.88149,-43.26019,2],["Del Castilho",-22.87928,-43.27193,2],["Inhaúma",-22.87457,-43.28346,2],["Engenho da Rainha",-22.86792,-43.29738,2],["Maracanã",-22.90972,-43.23389,2],["Triagem",-22.89685,-43.24448,2],["São Cristóvão",-22.90969,-43.22099,2],["Praça Onze",-22.90992,-43.20028,1],["Carioca",-22.90757,-43.17804,1],["Cantagalo",-22.97549,-43.19446,1],["Siqueira Campos",-22.96731,-43.18734,1],["Cidade Nova",-22.90875,-43.2063,2],["Saens Peña",-22.92417,-43.23257,1],["Uruguai",-22.93094,-43.23825,1],["Antero de Quental",-22.98454,-43.22363,4],["Jardim de Alah",-22.98373,-43.21627,4],["Nossa Senhora da Paz",-22.98372,-43.20602,4],["Pavuna",-22.80632,-43.36548,2],["Central do Brasil",-22.90461,-43.19106,1],["General Osório",-22.98212,-43.19644,1],["São Conrado",-22.99123,-43.25503,4],["Jardim Oceânico",-23.00683,-43.31096,4],["Glória",-22.92063,-43.17662,1],["Presidente Vargas",-22.90329,-43.1862,1],["Uruguaiana",-22.90289,-43.1818,1],["Largo do Machado",-22.93114,-43.17768,1],["Cinelândia",-22.9109,-43.17568,1],["Flamengo",-22.93718,-43.17854,1]];
-const COR_LINHA = {1:'#f08a24', 2:'#1f9d55', 4:'#d4a900'};
+// estações das barcas (OpenStreetMap): Praça XV no Rio; Araribóia (Centro) e Charitas em Niterói
+METRO.push(['Barcas Praça XV', -22.90263, -43.17199, 'b'], ['Barcas Araribóia', -22.89364, -43.12437, 'b'], ['Barcas Charitas', -22.9324, -43.09928, 'b']);
+const COR_LINHA = {1:'#f08a24', 2:'#1f9d55', 4:'#d4a900', b:'#1c7ed6'};
 mapa.createPane('metro').style.zIndex = 450;   // acima das áreas desenhadas, abaixo dos pinos (600)
 mapa.getPane('metro').style.pointerEvents = 'none';
 const camadaMetro = L.layerGroup(METRO.map(([n, la, lo, l]) => L.marker([la, lo], {pane:'metro', interactive:false, keyboard:false,
-  icon: L.divIcon({className:'', iconSize:null, html:`<div class="metro"><b style="background:${COR_LINHA[l]}">M</b><span>${n}</span></div>`})}))).addTo(mapa);
+  icon: L.divIcon({className:'', iconSize:null, html:`<div class="metro"><b style="background:${COR_LINHA[l]}">${l === 'b' ? 'B' : 'M'}</b><span>${n}</span></div>`})}))).addTo(mapa);
 const nomesMetro = () => mapa.getContainer().classList.toggle('metro-nomes', mapa.getZoom() >= 14.5);
 mapa.on('zoomend', nomesMetro); nomesMetro();
 // agrupamento do Leaflet.markercluster: agrupa o que está próximo em qualquer zoom;
@@ -2554,7 +2557,7 @@ $('#ruaNova').addEventListener('submit', e => {
 });
 
 /* ================= filtros salvos (presets) ================= */
-const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo'];
+const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo', 'semArea'];
 const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
 let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
 const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -2572,7 +2575,7 @@ const favDe = d => !!d.soFav || d.visao === 'fav';
 const oportDe = d => !!d.soOport || d.visao === 'oport';
 function assinatura(d){
   const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
-  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), favDe(d), oportDe(d), !!d.perim, f.area, oportDe(d) && [(d.opTags || []).slice().sort().join(), d.opModo || 'qualquer'],
+  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), favDe(d), oportDe(d), !!d.perim, f.area, d.semArea !== false, oportDe(d) && [(d.opTags || []).slice().sort().join(), d.opModo || 'qualquer'],
     vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
     (d.fontes || []).filter(f => FONTES.includes(f)).sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
 }
@@ -2585,6 +2588,7 @@ function resumo(d){
   if (al && d.detalhe && tem('aluguel')) P('.duplo[data-k=aluguel]', 'Só aluguel: ' + textoFaixa('aluguel', f.aluguel));
   if ((vd || d.detalhe) && tem('condominio')) P('.duplo[data-k=condominio]', 'Condomínio: ' + textoFaixa('condominio', f.condominio));
   if (tem('area')) P('.duplo[data-k=area]', 'Área: ' + textoFaixa('area', f.area));
+  if (d.semArea === false) P('#rotSemArea', 'Sem os anúncios sem área');
   if (d.tipo !== 'todos') P('#fTipo', d.tipo);
   if (d.quartos) P('#fQuartos', d.quartos + '+ quartos');
   if (d.banheiros) P('#fBanheiros', d.banheiros + '+ banheiros');
@@ -2618,7 +2622,7 @@ function novosPresets(){
   const k = [DADOS.gerado, DADOS.anuncios.length, Object.keys(MEM.favoritos).length, Object.keys(MEM.vistos).length,
              L.map(p => p.id + ':' + p.t + ':' + (MEM.visitas['preset__' + p.id] || 0)).join()].join('|');
   if (cacheNovos.k === k) return cacheNovos.v;
-  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo'].forEach(c => guarda[c] = st[c]);
+  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea'].forEach(c => guarda[c] = st[c]);
   const ativo = feicoes().map(f => f.properties.ativo), cons = consulta, out = {};
   let novaBase = false, precisaVenda = false;
   try {
@@ -2631,6 +2635,7 @@ function novosPresets(){
       }
       if (d.neg && d.neg !== 'aluguel' && !VENDA_L) precisaVenda = true;
       CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; });
+      st.semArea = d.semArea !== false;   // filtro salvo antes da opção existir: mostra os sem área
       st.visao = 'todos'; st.soOport = oportDe(d); st.novo = 0; st.soFav = false; st.ocultos = 'esconder'; st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
       st.faixas = Object.assign({}, guarda.faixas, d.faixas);
       st.fontes = d.fontes ? d.fontes.filter(f => FONTES.includes(f)) : guarda.fontes;
@@ -2749,7 +2754,7 @@ function repintarFiltros(){
 function aplicarPreset(id){
   const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
-  st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
+  st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer'; st.semArea = d.semArea !== false;
   st.visao = visaoDe(d); st.soFav = favDe(d); st.soOport = oportDe(d);
   st.faixas = Object.assign({}, st.faixas, d.faixas);
   if (d.fontes) st.fontes = d.fontes.filter(f => FONTES.includes(f));
@@ -2834,6 +2839,9 @@ function carregarCaixa(){
     });
   return CAIXA_CARREGANDO;
 }
+$('#fSemArea').checked = st.semArea !== false;
+$('#fSemArea').addEventListener('change', e => { st.semArea = e.target.checked; redesenhar(); });
+REPINTA.push(() => { $('#fSemArea').checked = st.semArea !== false; });
 $('#fCxSfi').checked = !!st.cxSfi;
 $('#fCxSfi').addEventListener('change', e => { st.cxSfi = e.target.checked; redesenhar(); });
 REPINTA.push(() => { $('#fCxSfi').checked = !!st.cxSfi; });
