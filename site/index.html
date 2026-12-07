@@ -406,6 +406,7 @@ body.com-amp{overflow:hidden}
 .sub-cx .chips button{font-size:12px;padding:5px 9px}
 .chk-cx{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;margin-top:8px}
 .chk-cx small{color:var(--ink3)}
+.cx-rot{margin:4px 0 0;padding-left:18px}.cx-rot li{margin:0 0 6px}
 .cx-info details{margin-top:6px}
 .cx-info summary{cursor:pointer;font-weight:600}
 .cx-info dl{margin:6px 0 0} .cx-info dt{font-weight:700;margin-top:6px} .cx-info dd{margin:2px 0 0}
@@ -516,6 +517,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <div class="so-venda sub-cx">
         <div class="rot-sub">Imóveis da Caixa <small>retomados pelo banco, vendidos com desconto (etiqueta azul no mapa)</small></div>
         <div class="chips" id="fCx"><button data-v="junto">Junto com os outros</button><button data-v="so">Só da Caixa</button><button data-v="sem">Ocultar</button></div>
+        <label class="chk-cx"><input type="checkbox" id="fCxVdo"> Só Venda Direta Online <small>(preço fixo, sem disputa: leva quem fizer a proposta primeiro)</small></label>
         <label class="chk-cx"><input type="checkbox" id="fCxSfi"> Incluir leilão SFI <small>(Sistema de Financiamento Imobiliário: mais risco de ocupado e dívidas; explicado no detalhe)</small></label>
       </div>
     </div>
@@ -719,7 +721,7 @@ if (typeof st.total === 'number') { st.faixas.total[1] = st.total; delete st.tot
 if (!st.neg) st.neg = 'aluguel';
 st.banheiros ||= 0; st.vagas ||= 0; st.detalhe = !!st.detalhe;
 if (!st.faixas.preco) st.faixas.preco = [0, 1000000];
-if (!st.cx) st.cx = 'junto'; st.cxSfi = !!st.cxSfi; if (st.vista === 'leilao') st.vista = 'lista'; delete st.cxMod; delete st.cxFin; delete st.cxMapa;
+if (!st.cx) st.cx = 'junto'; st.cxSfi = !!st.cxSfi; st.cxVdo = !!st.cxVdo; if (st.vista === 'leilao') st.vista = 'lista'; delete st.cxMod; delete st.cxFin; delete st.cxMapa;
 const ativo = (m, id) => !!(m[id] && m[id].v);
 // a marcação do próprio anúncio vale; sem ela, herda dos ids antigos do mesmo imóvel (anúncio tirado do ar e publicado de novo)
 function marcaDe(m, x){
@@ -1071,7 +1073,8 @@ function casaBusca(x){
 }); }
 const cxSfi = x => /leil/i.test(x.modalidade || '');
 // Caixa: só com Comprar ou Os dois; leilão SFI só se marcado
-const cxOk = x => st.neg !== 'aluguel' && st.cx !== 'sem' && (st.cxSfi || !cxSfi(x));
+const cxVdo = x => /^venda direta/i.test(x.modalidade || '');
+const cxOk = x => st.neg !== 'aluguel' && st.cx !== 'sem' && (st.cxSfi || !cxSfi(x)) && (!st.cxVdo || cxVdo(x));
 const CX_MODALIDADE = {
   'Venda Direta Online': 'Preço fixo. Leva quem primeiro registrar no site da Caixa uma proposta válida (no valor mínimo ou acima).',
   'Venda Online': 'Disputa de lances pela internet durante alguns dias; leva o maior lance acima do valor mínimo.',
@@ -1092,6 +1095,13 @@ function caixaInfo(x, aberto = false){
       <dt>Dívidas</dt><dd>${dividas}</dd>
       <dt>Ocupação</dt><dd>O anúncio da Caixa diz se está ocupado ou desocupado (a planilha diária que a coleta lê não traz isso). Se estiver ocupado, a desocupação fica com o comprador.</dd>
       <dt>Pagamento</dt><dd>${x.financia ? 'Aceita financiamento pela Caixa, além de pagamento à vista.' : 'Só à vista, com recursos próprios (sem financiamento).'}</dd>
+      <dt>Antes de propor</dt><dd><ol class="cx-rot">
+        <li><b>Matrícula</b> (a “certidão de nascimento” do imóvel no cartório; ${x.id ? `<a href="https://venda-imoveis.caixa.gov.br/editais/matricula/RJ/${esc(x.id.replace(/^cx-/, ''))}.pdf" target="_blank" rel="noopener">baixe aqui, de graça</a>` : 'baixe no anúncio da Caixa'}). Leia as últimas anotações, de baixo para cima: deve aparecer a <b>intimação</b> do antigo dono, depois a <b>consolidação da propriedade</b> em nome da Caixa e o cancelamento da alienação fiduciária (a garantia do financiamento antigo). Faltou um passo, ou há penhora ou ação judicial anotada: desconfie.</li>
+        <li><b>Ocupação</b>: a matrícula não diz se mora alguém. Veja no anúncio da Caixa se está “ocupado” ou “desocupado” e confirme indo lá: olhe o prédio, converse com o porteiro ou o síndico (luz acesa, nome na caixa de correio).</li>
+        <li><b>IPTU</b>: com a inscrição imobiliária (o número do imóvel na prefeitura, que vem no anúncio), consulte as dívidas no site da prefeitura do Rio ou de Niterói. É grátis.</li>
+        <li><b>Condomínio</b>: pergunte à administradora ou ao síndico quanto está atrasado e compare com o teto da regra de dívidas acima.</li>
+        <li><b>Visita</b>: a Caixa não mostra o imóvel por dentro; preço e desconto já contam com isso.</li>
+      </ol></dd>
       <dt>Além do preço</dt><dd>ITBI (3% no Rio e em Niterói) e registro em cartório. Não há direito de arrependimento depois da proposta.</dd>
     </dl></details>
     ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">Ver na Caixa: ocupação e regra das dívidas ↗</a>` : ''}${CAIXA_DATA ? ` <span>· lista de ${esc(CAIXA_DATA)}</span>` : ''}</div>`;
@@ -2842,6 +2852,9 @@ function carregarCaixa(){
 $('#fSemArea').checked = st.semArea !== false;
 $('#fSemArea').addEventListener('change', e => { st.semArea = e.target.checked; redesenhar(); });
 REPINTA.push(() => { $('#fSemArea').checked = st.semArea !== false; });
+$('#fCxVdo').checked = !!st.cxVdo;
+$('#fCxVdo').addEventListener('change', e => { st.cxVdo = e.target.checked; redesenhar(); });
+REPINTA.push(() => { $('#fCxVdo').checked = !!st.cxVdo; });
 $('#fCxSfi').checked = !!st.cxSfi;
 $('#fCxSfi').addEventListener('change', e => { st.cxSfi = e.target.checked; redesenhar(); });
 REPINTA.push(() => { $('#fCxSfi').checked = !!st.cxSfi; });
