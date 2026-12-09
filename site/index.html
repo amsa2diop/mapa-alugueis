@@ -53,6 +53,8 @@ body{position:fixed;inset:0;width:100%}
 .abas button span{color:var(--ink3);font-weight:500}
 .abas button.on{background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
 .top .esp{flex:1}
+#offline{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:1500;pointer-events:none;background:#b54708;color:#fff;font-size:12px;font-weight:600;padding:7px 14px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#offline[hidden]{display:none}
 .status{font-size:12px;color:var(--ink3);white-space:nowrap}
 .pilula{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink);padding:6px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
 .pilula i{width:7px;height:7px;border-radius:50%;background:var(--ink3)}
@@ -500,6 +502,7 @@ dialog p{font-size:13px;color:var(--ink2)}
   <button class="btn-filtros" id="btnFiltros" aria-label="Filtros" title="Filtros"><svg class="funil" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><span>Filtros</span></button>
 </div>
 
+<div id="offline" hidden></div>
 <div class="app">
   <aside class="painel" id="painel">
     <div class="grupo" id="grupoBusca">
@@ -837,6 +840,11 @@ const Nuvem = {
       else if (e && e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') toast('Não consegui entrar: ' + (e.code || e.message));
     }
   },
+  voltou(){
+    if (!navigator.onLine) return;
+    if (!this.ok && CONFIG.firebase && window.firebase) return this.iniciar();
+    if (this.user && this.pendente) { this.pendente = false; this.entrou(this.user); }
+  },
   sair(){ firebase.auth().signOut(); },
   async entrou(u){
     if (this.cancelar) { this.cancelar(); this.cancelar = null; }
@@ -870,6 +878,11 @@ const Nuvem = {
       this.marcar('ok', (u.displayName || u.email || 'conectado').split(' ')[0], u.photoURL);
     } catch (e) {
       console.error(e);
+      if (!navigator.onLine || (e && (e.code === 'unavailable' || /offline/i.test(e.message || '')))) {
+        this.pendente = true;   // o que for marcado fica neste aparelho e sobe quando a internet voltar
+        this.marcar('', 'sem internet', u.photoURL);
+        return;
+      }
       this.marcar('err', 'sem acesso', u.photoURL);
       toast('Sem permissão para ler a memória desta conta');
     }
@@ -1317,8 +1330,8 @@ async function detalhe(id){
   // venda tem pasta própria (detv/, 256 pedaços); aluguel em det/ (64 pedaços)
   const venda = (porId(id) || {}).neg === 'venda', hex = md5(id);
   const n = venda ? bigModN(hex, 256) : bigMod64(hex), arq = `${venda ? 'detv' : 'det'}/${n}.json`;
-  if (!DET[arq]) DET[arq] = fetch(`${arq}?g=${encodeURIComponent(DADOS.gerado || '')}`).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-  return (await DET[arq])[id] || {};
+  if (!DET[arq]) DET[arq] = fetch(`${arq}?g=${encodeURIComponent(DADOS.gerado || '')}`).then(r => r.ok ? r.json() : {}).catch(() => { delete DET[arq]; return {}; });
+  return ((await DET[arq]) || {})[id] || {};
 }
 function bigModN(hex, m){ let r = 0; for (const ch of hex) r = (r * 16 + parseInt(ch, 16)) % m; return r; }
 // md5 compacto (domínio público, baseado no algoritmo de Joseph Myers)
@@ -2857,8 +2870,9 @@ function avisoBancarios(){
 var CAIXA_L = null, CAIXA_CARREGANDO = null, CAIXA_DATA = '';
 function carregarCaixa(){
   if (CAIXA_L || CAIXA_CARREGANDO) return CAIXA_CARREGANDO;
-  CAIXA_CARREGANDO = fetch('caixa.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : {anuncios: []})
-    .catch(() => ({anuncios: []})).then(c => {
+  CAIXA_CARREGANDO = fetch('caixa.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : null)
+    .catch(() => null).then(c => {
+      if (!c) { CAIXA_CARREGANDO = null; return; }
       CAIXA_L = (c.anuncios || []).map(x => (x.neg = 'venda', x.fonte = 'Caixa', x));
       CAIXA_DATA = c.lista_caixa || '';
       DADOS.anuncios = DADOS.anuncios.filter(x => x.fonte !== 'Caixa').concat(CAIXA_L);
@@ -2880,8 +2894,9 @@ let VENDA_L = null, VENDA_CARREGANDO = null;
 function carregarVenda(){
   if (VENDA_L || VENDA_CARREGANDO) return VENDA_CARREGANDO;
   $('#status').textContent = 'carregando imóveis à venda…';
-  VENDA_CARREGANDO = fetch('venda.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : {anuncios: []})
-    .catch(() => ({anuncios: []})).then(v => {
+  VENDA_CARREGANDO = fetch('venda.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : null)
+    .catch(() => null).then(v => {
+      if (!v) { VENDA_CARREGANDO = null; pintarStatus(); return; }   // sem internet e sem cópia: tenta de novo depois
       VENDA_L = (v.anuncios || []).map(x => (x.neg = 'venda', x));
       DADOS.anuncios = DADOS.anuncios.filter(x => x.neg !== 'venda' || x.fonte === 'Caixa').concat(VENDA_L);
       desenharFontes(); desenharAreas(); redesenhar();
@@ -2892,8 +2907,10 @@ async function carregarDados(){
   try {
     const r = await fetch('dados.json?t=' + Date.now(), {cache:'no-store'});
     if (!r.ok) throw new Error(r.status);
+    const guardado = r.headers.get('x-guardado') === '1';
     const d = await r.json();
-    if (d.gerado !== DADOS.gerado) {
+    pintarOffline(guardado ? d.gerado : null);
+    if (d.gerado !== DADOS.gerado && !(guardado && DADOS.gerado > d.gerado)) {
       const pino = pinoAtivo; reabrindo = true;
       DADOS = d;
       if (VENDA_L) DADOS.anuncios = DADOS.anuncios.concat(VENDA_L);
@@ -2903,8 +2920,43 @@ async function carregarDados(){
     }
     if (st.neg !== 'aluguel') carregarVenda();
     carregarCaixa();
-  } catch (e) { $('#status').textContent = 'não consegui carregar os dados'; }
+  } catch (e) {
+    $('#status').textContent = 'não consegui carregar os dados';
+    pintarOffline(DADOS.gerado || '');
+  }
 }
+/* ---------- sem internet: o sw.js entrega a última cópia guardada; aqui só avisa e prepara a cópia ---------- */
+function pintarOffline(gerado){   // null = com internet; '' = sem internet e sem cópia
+  const el = $('#offline');
+  el.hidden = gerado === null;
+  if (gerado !== null) el.textContent = gerado ? `Sem internet · anúncios de ${new Date(gerado).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}).replace(',', ' às')}` : 'Sem internet · ainda não há cópia guardada neste aparelho';
+}
+async function prepararOffline(){
+  if (!navigator.onLine || !window.caches || !('serviceWorker' in navigator)) return;
+  await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) await new Promise(ok => { navigator.serviceWorker.addEventListener('controllerchange', ok, {once:true}); setTimeout(ok, 8000); });
+  if (!navigator.serviceWorker.controller) return;
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch {}
+  const tem = a => caches.match(new URL(a, location.href.split(/[?#]/)[0]).href);
+  const velho = Date.now() - LS.get('offline_t', 0) > 24 * 3600e3;   // uma vez por dia
+  const baixar = async a => { const r = await fetch(a); if (!r.ok) throw new Error(a); if (r.body && r.body.cancel) r.body.cancel().catch(() => {}); };
+  let falhas = 0;
+  const tentar = async (a, sempre) => { try { if (sempre || !(await tem(a))) await baixar(a); } catch { falhas++; } };
+  for (const a of ['dados.json', 'caixa.json', 'sites_novos.json']) await tentar(a);
+  for (const a of ['venda.json', 'busca.json']) await tentar(a, velho);
+  if (velho) for (let n = 0; n < 64; n++) await tentar(`det/${n}.json`, true);   // descrições e fotos do aluguel
+  // favoritos (os 60 mais recentes): descrição e fotos da capa
+  const favs = DADOS.anuncios.filter(fav).sort((a, b) => ((MEM.favoritos[b.id] || {}).t || 0) - ((MEM.favoritos[a.id] || {}).t || 0)).slice(0, 60);
+  for (const x of favs) {
+    await detalhe(x.id);
+    for (const f of x.fotos || []) if (!(await caches.match(f))) await new Promise(ok => {
+      const i = new Image(); i.referrerPolicy = 'no-referrer'; i.onload = i.onerror = ok; setTimeout(ok, 10000); i.src = f;
+    });
+  }
+  if (velho && !falhas) LS.set('offline_t', Date.now());
+}
+window.addEventListener('offline', () => pintarOffline(DADOS.gerado || ''));
+window.addEventListener('online', () => { carregarDados(); Nuvem.voltou(); });
 async function iniciar(){
   aplicarTema();
   document.body.dataset.neg = st.neg;
@@ -2921,9 +2973,10 @@ async function iniciar(){
   const pa = LS.get('pino_aberto', null);
   if (pa) { if (st.neg !== 'aluguel') await carregarVenda(); await carregarCaixa(); setTimeout(() => reabrirPino(pa), 300); }
   Nuvem.iniciar();
+  setTimeout(() => prepararOffline().catch(() => {}), 6000);
   setInterval(carregarDados, 10 * 60 * 1000);
   // ao voltar para a aba (ex.: depois de disparar a coleta no GitHub), busca os dados de novo
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { carregarDados(); Nuvem.registrarUso(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { carregarDados(); Nuvem.voltou(); Nuvem.registrarUso(); } });
 }
 iniciar();
 </script>
