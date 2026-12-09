@@ -30,7 +30,10 @@ self.addEventListener('install', e => {
   }))));
 });
 self.addEventListener('activate', e => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (![APP, DADOS, MAPA, FOTOS].includes(k)) await caches.delete(k);
+  // o armazenamento é dividido com os outros sites em amsa2diop.github.io (ex.: "sec-..." do Secretário):
+  // apaga só versões antigas das cópias do próprio mapa
+  for (const k of await caches.keys())
+    if (/^(app|dados|mapa|fotos)-v\d+$/.test(k) && ![APP, DADOS, MAPA, FOTOS].includes(k)) await caches.delete(k);
   await self.clients.claim();
 })()));
 
