@@ -2131,8 +2131,15 @@ def _iptu_bate(a, b):
 def iptu_do_mes(v):
     """IPTU por mês, desfazendo a troca mês/ano que os anunciantes fazem (conferido em 10/12/2026 com o mesmo anúncio em
     sites diferentes): no VivaReal o campo é anual, mas ~95% digitam o valor do mês, então o valor dividido por 12 sai 12x
-    menor; nos outros, alguns digitam o ano inteiro. O normal é de 1,5% a 15% do aluguel."""
-    i, aluguel = max(0, v.get("iptu") or 0), v.get("aluguel") or 0
+    menor; nos outros, alguns digitam o ano inteiro. O normal é de 1,5% a 15% do aluguel; na venda, de 0,1 a 0,7 por mil
+    do preço (os dois erros formam um vale bem claro em 0,09 e 1 por mil)."""
+    i, aluguel, preco = max(0, v.get("iptu") or 0), v.get("aluguel") or 0, v.get("preco") or 0
+    if v.get("neg") == "venda" or (preco and not aluguel):
+        if i and preco and v.get("fonte") == "VivaReal" and i / preco < 0.00009:
+            return round(i * 12)
+        if i and preco and v.get("fonte") not in ("VivaReal", "QuintoAndar") and i / preco > 0.001:
+            return round(i / 12)
+        return round(i)
     if not i or not aluguel:
         return i
     if v.get("fonte") == "VivaReal" and i / aluguel < 0.0165:
@@ -3160,6 +3167,8 @@ def gerar_site(estado, meta):
     except Exception as e:
         log("Ruas (venda): falhou:", repr(e)[:150])
     n_antes = len(brutos_v)
+    for v in brutos_v:
+        v["iptu"] = iptu_do_mes(v)
     # como no aluguel: o arquivo principal leva 4 fotos e o começo da descrição; o resto fica em detv/<n>.json
     # (pasta própria e 256 pedaços, porque a venda tem muito mais anúncios; até FOTOS_VENDA fotos por anúncio)
     pedacos_v = {}
