@@ -529,7 +529,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <h3>Valor</h3>
       <div class="so-venda"><div class="faixa"><span>Preço de venda</span><b class="num" id="o_preco"></b></div>
       <div class="duplo" data-k="preco" data-min="0" data-max="1000000" data-step="10000"></div></div>
-      <div class="so-aluguel"><div class="faixa"><span>Aluguel + condomínio</span><b class="num" id="o_total"></b></div>
+      <div class="so-aluguel"><div class="faixa"><span>Aluguel + condomínio + IPTU</span><b class="num" id="o_total"></b></div>
       <div class="duplo" data-k="total" data-min="0" data-max="15000" data-step="100"></div>
       <button type="button" class="detalhar" id="btDetalhar"></button>
       <div class="det-aluguel"><div class="faixa"><span>Só aluguel</span><b class="num" id="o_aluguel"></b></div>
@@ -1501,7 +1501,7 @@ async function abrirAmpliado(x){
         <div class="precos num">
           ${x.neg === 'venda' ? '' : `<span>Aluguel</span><span>${brl(x.aluguel)}</span>`}
           <span>Condomínio</span><span>${x.condominio ? brl(x.condominio) : '—'}</span>
-          ${x.iptu ? `<span>IPTU${x.neg === 'venda' ? '' : ' (à parte)'}</span><span>${brl(x.iptu)}</span>` : ''}
+          ${x.iptu ? `<span>IPTU</span><span>${brl(x.iptu)}</span>` : ''}
         </div>
         <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
         <div class="local">${local}${x.aprox ? ' <span class="meta">(local aproximado)</span>' : ''}${linkRua(x)}</div>
@@ -1567,7 +1567,7 @@ function precoGrande(x){
     + '<span class="selo-visto">já visto</span>';
   return x.neg === 'venda'
     ? `<div class="preco"><b class="num">${brl(x.preco)}</b><small>à venda</small><span class="selo-venda">VENDA</span>${extra}</div>`
-    : `<div class="preco"><b class="num">${brl(x.total)}</b><small>aluguel + cond.</small>${extra}</div>`;
+    : `<div class="preco"><b class="num">${brl(x.total)}</b><small${x.iptu ? '' : ' title="O anúncio não informa o IPTU"'}>${x.iptu ? 'aluguel + cond. + IPTU' : 'aluguel + cond. (IPTU não informado)'}</small>${extra}</div>`;
 }
 function card(x){
   return `<article class="card ${oculto(x) ? 'oculto' : ''} ${aberto(x) ? 'aberto' : ''}" data-cid="${esc(x.id)}">
@@ -1602,7 +1602,7 @@ function popup(x){
       <div class="precos num">
         ${x.neg === 'venda' ? '' : `<span>Aluguel</span><span>${brl(x.aluguel)}</span>`}
         <span>Condomínio</span><span>${x.condominio ? brl(x.condominio) : '—'}</span>
-        ${x.iptu ? `<span>IPTU${x.neg === 'venda' ? '' : ' (à parte)'}</span><span>${brl(x.iptu)}</span>` : ''}
+        ${x.iptu ? `<span>IPTU</span><span>${brl(x.iptu)}</span>` : ''}
       </div></div><div>
       <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
       <div class="local">${esc([x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '))}${linkRua(x)}</div>
@@ -1726,7 +1726,7 @@ function icone(x){
   if (oculto(x)) c.push('oculto');
   if (pinoAtivo === x.id) c.push('ativo');
   const op = ehOport(x); if (op) c.push('op');   // oportunidade (pelas etiquetas escolhidas): bolinha vira losango
-  const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : 'aluguel + condomínio', x.em_breve ? 'disponível em breve' : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
+  const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
   return L.divIcon({className:'etq-wrap', iconSize:[0,0], iconAnchor:[0,0], popupAnchor:[0,-12],
     html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}<span>${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}</div>`});
 }
@@ -2619,7 +2619,7 @@ function resumo(d){
   const tem = k => f[k] && (f[k][0] > 0 || f[k][1] < LIMITES[k]);
   P('#fNeg', {aluguel:'Alugar', venda:'Comprar', ambos:'Alugar e comprar'}[d.neg]);
   if (vd && tem('preco')) P('.duplo[data-k=preco]', 'Venda: ' + textoFaixa('preco', f.preco, true));
-  if (al && tem('total')) P('.duplo[data-k=total]', 'Aluguel + cond.: ' + textoFaixa('total', f.total));
+  if (al && tem('total')) P('.duplo[data-k=total]', 'Aluguel + cond. + IPTU: ' + textoFaixa('total', f.total));
   if (al && d.detalhe && tem('aluguel')) P('.duplo[data-k=aluguel]', 'Só aluguel: ' + textoFaixa('aluguel', f.aluguel));
   if ((vd || d.detalhe) && tem('condominio')) P('.duplo[data-k=condominio]', 'Condomínio: ' + textoFaixa('condominio', f.condominio));
   if (tem('area')) P('.duplo[data-k=area]', 'Área: ' + textoFaixa('area', f.area));

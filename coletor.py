@@ -263,7 +263,7 @@ def vr_item(x, neg="RENTAL"):
         "id": f"{'vv' if neg == 'SALE' else 'vr'}-{L['id']}", "fonte": "VivaReal", "tipo": tipo,
         "url": f"https://www.vivareal.com.br/imovel/{'casa' if tipo == 'Casa' else 'apartamento'}-{str(q) + '-quartos-' if q else ''}id-{L['id']}/",
         "lat": lat, "lng": lng, "aprox": bool(pt.get("aproximated")),
-        "aluguel": aluguel, "condominio": condo, "iptu": round(iptu),
+        "aluguel": aluguel, "condominio": condo, "iptu": round(iptu, 2),
         "total": round(aluguel + condo), "area": num((L.get("usableAreas") or [0])[0]),
         "quartos": int(num(q)), "banheiros": int(num((L.get("bathrooms") or [0])[0])),
         "vagas": int(num((L.get("parkingSpaces") or [0])[0])),
@@ -2128,6 +2128,28 @@ def _iptu_bate(a, b):
     """Iguais (com arredondamento); muita gente digita o IPTU mensal no campo anual, então x e 12x também conferem."""
     return abs(a - b) <= max(2, 0.15 * max(a, b)) or abs(a * 12 - b) <= 12 or abs(b * 12 - a) <= 12
 
+def iptu_do_mes(v):
+    """IPTU por mês, desfazendo a troca mês/ano que os anunciantes fazem (conferido em 10/12/2026 com o mesmo anúncio em
+    sites diferentes): no VivaReal o campo é anual, mas ~95% digitam o valor do mês, então o valor dividido por 12 sai 12x
+    menor; nos outros, alguns digitam o ano inteiro. O normal é de 1,5% a 15% do aluguel."""
+    i, aluguel = max(0, v.get("iptu") or 0), v.get("aluguel") or 0
+    if not i or not aluguel:
+        return i
+    if v.get("fonte") == "VivaReal" and i / aluguel < 0.0165:
+        return round(i * 12)
+    if v.get("fonte") != "VivaReal" and i / aluguel > 0.20:
+        return round(i / 12)
+    return round(i)
+
+def somar_iptu(lista):
+    """Só para o que vai ao site e aos alertas: total = aluguel + condomínio + IPTU do mês. No estado guardado o total segue
+    sem IPTU, para a detecção de preço que baixou não confundir IPTU informado depois com mudança de preço."""
+    for v in lista:
+        i = max(0, v.get("iptu") or 0)
+        v["total"] = round((v.get("aluguel") or 0) + max(0, v.get("condominio") or 0) + i, 2)
+        if v.get("total_anterior"):
+            v["total_anterior"] = round(v["total_anterior"] + i, 2)
+
 def _ruas_batem(a, b, numero=True):
     ra, rb = _rua(a), _rua(b)
     if ra and rb and ra not in rb and rb not in ra:
@@ -3075,7 +3097,10 @@ def gerar_site(estado, meta):
         ligar_reanuncios(lista, estado, ativos)
     except Exception as e:
         log("Re-anúncios: falhou:", repr(e)[:150])
+    for v in lista:
+        v["iptu"] = iptu_do_mes(v)
     lista = agrupar_repetidos(lista)
+    somar_iptu(lista)
     try:
         corrigir_ruas(lista)
     except Exception as e:
