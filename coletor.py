@@ -105,7 +105,7 @@ def tipo_imovel(texto):
 QA_URL = "https://apigw.prod.quintoandar.com.br/house-listing-search/v2/search/list"
 QA_CAMPOS = ["id", "location", "rent", "totalCost", "iptuPlusCondominium", "condominium", "iptu", "area",
              "bedrooms", "bathrooms", "parkingSpots", "address", "neighbourhood", "regionName", "city", "type",
-             "imageList", "isFurnished", "shortRentDescription", "listingTags"]
+             "imageList", "isFurnished", "shortRentDescription", "listingTags", "amenities"]
 
 def coletar_quintoandar():
     base = [(f"fields[{i}]", f) for i, f in enumerate(QA_CAMPOS)] + [
@@ -154,7 +154,7 @@ def coletar_quintoandar():
                 "bairro": s.get("neighbourhood") or s.get("regionName") or "",
                 "cidade": s.get("city") or "", "endereco": s.get("address") or "",
                 "mobiliado": bool(s.get("isFurnished")),
-                "descricao": (s.get("shortRentDescription") or "").strip(),
+                "descricao": (s.get("shortRentDescription") or "").strip(), "sinais": sinais_de(s.get("amenities"), True),
                 # ainda ocupado, mas já anunciado: o "disponível em breve" do QuintoAndar
                 "em_breve": "RENT_ON_TERMINATION" in marcas,
             })
@@ -197,7 +197,7 @@ def contato_do_site(site):
         zap = tel = ""
         try:
             h = _get_html(site)
-            m = re.search(r"(?:wa\.me/|whatsapp\.com/send\?phone=)(\d{10,13})", h)
+            m = re.search(r"(?:wa\.me/|whatsapp\.com/send/?\?(?:[a-z=&;_]*)phone=)\+?(\d{10,13})", h)
             zap = norm_tel(m.group(1)) if m else ""
             m = re.search(r'href="tel:([+\d]{8,15})"', h)
             tel = norm_tel(m.group(1)) if m else ""
@@ -211,12 +211,97 @@ def contato_do_site(site):
         _CONTATO_SITES[site] = (zap, tel or zap)
     return _CONTATO_SITES[site]
 
+# WhatsApp público das imobiliárias que a coleta lê no site próprio (conferido em 11/12/2026 no site de cada uma ou no VivaReal)
+TEL_IMOBS = {
+    "RJC Imobiliária": "21994033825", "Família Bacellar": "21935008333", "Julio Bogoricin": "21992783077",
+    "Simões & Fernandes": "21975068193", "Solange Azevedo": "21996230767", "Walker Imobiliária": "21998212008",
+    "Adilza Imóveis": "21964122773", "Melhores Imóveis no Rio": "21999059595", "Okre Imóveis": "21991167127",
+    "Diluane": "21996650564", "CEMA": "21996673389", "Lopes Enjoy": "2134349000", "Enjoy Imóveis": "2134349000",
+    "Miguez": "21996359994", "MaisVeloz": "21968724142", "Paiva Soluções": "21999239300", "Nova Época": "21972627698",
+    "Aliança Viva": "21994622528", "Lopes Nova Tijuca": "21966463446", "Lessa Imóveis": "21986584019",
+    "Kiffer Imóveis": "2132540404", "Accioly Group": "21960185639", "Coluna Imóveis": "21965583136",
+    "Marchipp Imóveis": "21971181906", "AST Imóveis": "21971601045", "Movv": "2126133752",
+    "Predial Invest": "21970097096", "Self Spin": "21935003663",
+    "QuintoAndar": "1150280245",   # o número que o próprio QuintoAndar põe nos anúncios dele no Chaves na Mão
+}
+_PAL_IMOB = {"imobiliaria", "imobiliarias", "imobiliario", "imobiliarios", "imovel", "imoveis", "ltda", "me", "eireli", "sa", "negocios",
+             "de", "da", "do", "e", "assessoria", "administradora", "consultoria", "empreendimentos", "creci"}
+def _chave_imob(nome):
+    """Nome da imobiliária sem acento e sem as palavras genéricas, para reconhecer a mesma em sites diferentes."""
+    n = re.sub(r"\(.*?\)", " ", sem_acento(nome or "").lower())
+    return " ".join(w for w in re.findall(r"[a-z0-9]+", n) if w not in _PAL_IMOB)
+
+def preencher_contatos(*listas):
+    """Telefone para o anúncio que veio sem: 1) o número escrito no texto; 2) o da mesma imobiliária em outro anúncio
+    (VivaReal e Chaves na Mão informam); 3) o do site dela. Só preenche o que está vazio."""
+    from collections import Counter
+    agenda = {}
+    for v in (v for l in listas for v in l):
+        n = v.get("zap") or v.get("tel")
+        k = n and v.get("fonte") in ("VivaReal", "Chaves na Mão") and _chave_imob(v.get("anunciante"))
+        if k: agenda.setdefault(k, Counter())[n] += 2 if v.get("zap") else 1
+    melhor = {}
+    # telefone fixo só vira botão do WhatsApp se alguém o informou como WhatsApp
+    zaps = {v["zap"] for l in listas for v in l if v.get("zap")} | set(TEL_IMOBS.values())
+    for k, c in agenda.items():
+        n, q = c.most_common(1)[0]
+        if q >= 0.6 * sum(c.values()): melhor[k] = n
+    melhor.update({_chave_imob(k): n for k, n in TEL_IMOBS.items()})
+    falta = Counter()
+    for v in (v for l in listas for v in l):
+        if v.get("zap") or len(v.get("tel") or "") == 11: continue
+        n = (tel_do_texto((v.get("descricao") or "") + " " + (v.get("titulo") or "")) if not v.get("tel") else "") \
+            or melhor.get(_chave_imob(v.get("anunciante"))) or (melhor["quintoandar"] if v["fonte"] == "QuintoAndar" else "")
+        if n:
+            if len(n) == 11 or n in zaps: v["zap"] = n
+            v["tel"] = v.get("tel") or n
+        elif not v.get("tel"):
+            falta[v["fonte"]] += 1
+    log("Contatos: sem telefone, antes de juntar repetidos:", dict(falta))
+
+# ---------------- o que o usuário gosta (etiqueta "Sua cara") ----------------
+# Uma lista só: a página recebe pronto em "pal" (antes a regra ficava copiada na página e só via o começo da descrição).
+PALAVRAS = [   # (rótulo, expressão no texto sem acento)
+    ("taco", r"\btacos?\b"),
+    ("janela ampla", r"\bjanel(?:ao|oes)\b|\bjanelas? (?:(?:bem|muito|super) )?(?:ampl|grand|enorm|panoramic|generos|larg)\w*"
+                     r"|\b(?:ampl|grand|enorm|generos)\w+ janelas?\b|\bjanelas? (?:do )?(?:chao|piso) ao teto|\bporta[- ]janela|\bportas?[- ]balcao"
+                     r"|\b(?:parede|pele) de vidro|\bbay window"),
+    ("varanda", r"\bvarand\w*|\bsacad(?:a|as|ao)\b|\bbalcony\b"),
+    ("sala de 2 ambientes", r"\b(?:salas?|salao|saloes|living|sl)\b(?: \w+){0,3} (?:2|dois|duplos?|3|tres) (?:ambi?entes?|amb)\b|\b(?:2|dois|3|tres) ambientes\b"
+                            r"|\bsal(?:a|ao) (?:(?:bem|muito|super) )?(?:ampl|espacos|grand)\w*|\b(?:ampl|espacos)\w+ (?:sala|salao|living)\b|\bsala duplas?"),
+    ("área externa", r"\bgarden\b|\b(?:area|espaco) (?:externa|externo|descobert[ao]|aberta|aberto)\b|\bquintal|\bterraco|\bpatio (?:privativo|interno|proprio)|"
+                     r"\bjardim (?:privativ|de inverno|propri|intern)\w*|\bjardineira|\bdeck\b"),
+    ("sem elevador", r"\bsem elevador|\bnao (?:tem|possui) elevador|\bescadas?\b(?! (?:de incendio|rolante))"),
+    ("pé-direito alto", r"\bpe[- ]direito"),
+    ("prédio antigo", r"\boriginal|predio antigo|classico|art deco|anos (?:40|50|60|70)"),
+]
+PALAVRAS = [(r, re.compile(x)) for r, x in PALAVRAS]
+_NAO_TEM = re.compile(r"\b(?:sem|nao (?:tem|possui|ha|conta com))\s+(?:(?:a|o|uma?)\s+)?(?:varand\w*|sacada|quintal|terraco|area externa|janel\w+)")
+_JANELA_PEQUENA = re.compile(r"\bjanel(?:a|as|inha|inhas) (?:muito |bem )?pequen(?:in)?[ao]s?\b|\bjanelinhas?\b|\bpequenas? janelas?\b")
+# características marcadas no cadastro do anúncio (VivaReal e QuintoAndar), que valem mesmo sem texto
+SINAIS = {"BALCONY": "varanda", "GOURMET_BALCONY": "varanda", "BARBECUE_BALCONY": "varanda", "LARGE_WINDOW": "janela ampla",
+          "BACKYARD": "área externa", "HIGH_CEILING_HEIGHT": "pé-direito alto", "LARGE_ROOM": "sala de 2 ambientes",
+          "VARANDA": "varanda", "VARANDA_GOURMET": "varanda", "QUINTAL": "área externa", "GARDEN_QA": "área externa"}
+
+def sinais_de(lista, qa=False):
+    # no VivaReal GARDEN é quase sempre o jardim do condomínio; no QuintoAndar é o apartamento garden
+    return sorted({SINAIS[k] for k in ((x + "_QA" if qa and x == "GARDEN" else x) for x in lista or []) if k in SINAIS})
+
+def marcar_palavras(lista):
+    """Põe em v["pal"] o que o anúncio tem do gosto do usuário; janela pequena no texto tira o anúncio da etiqueta (v["jp"])."""
+    for v in lista:
+        txt = re.sub(r"\s+", " ", sem_acento((v.get("titulo") or "") + " . " + (v.get("descricao") or "")).lower())
+        v["jp"] = bool(_JANELA_PEQUENA.search(txt))
+        txt = _NAO_TEM.sub(" ", txt)
+        s = set(v.get("sinais") or ())
+        v["pal"] = [r for r, x in PALAVRAS if r in s or x.search(txt)]
+
 # ---------------- VivaReal ----------------
 VR_URL = "https://glue-api.vivareal.com/v2/listings"
 VR_HDR = {"x-domain": ".vivareal.com.br", "Origin": "https://www.vivareal.com.br", "Referer": "https://www.vivareal.com.br/"}
 VR_CIDADES = [("Rio de Janeiro", "BR>Rio de Janeiro>NULL>Rio de Janeiro"), ("Niterói", "BR>Rio de Janeiro>NULL>Niteroi")]
 VR_CAMPOS = ("search(result(listings(listing(id,title,address,pricingInfos,usableAreas,bedrooms,bathrooms,"
-             "parkingSpaces,createdAt,updatedAt,unitTypes,unitSubTypes,whatsappNumber,advertiserContact),"
+             "parkingSpaces,createdAt,updatedAt,unitTypes,unitSubTypes,whatsappNumber,advertiserContact,amenities),"
              "account(name,phones),medias)),totalCount)")
 VR_TAM = 30          # limite de página aceito pela API
 VR_FROM_MAX = 990    # a API recusa "from" acima de ~1000
@@ -272,6 +357,7 @@ def vr_item(x, neg="RENTAL"):
         "fotos": fotos, "titulo": L.get("title") or "", "criado": L.get("createdAt"),
         "video": next((m["url"] for m in (x.get("medias") or []) if m.get("type") in ("VIDEO", "VIDEO_TOUR") and m.get("url")), None),
         "anunciante": (x.get("account") or {}).get("name") or "",
+        "sinais": sinais_de(L.get("amenities")),
         "zap": norm_tel(L.get("whatsappNumber")),
         "tel": next((t for t in map(norm_tel, (L.get("advertiserContact") or {}).get("phones") or []) if t), "")
                or norm_tel(L.get("whatsappNumber")),
@@ -657,6 +743,15 @@ def _cnt(x):
 def _d(x):
     return x if isinstance(x, dict) else {}
 
+def cnm_tel(o):
+    """(WhatsApp, telefone) que o anunciante publica no Chaves na Mão."""
+    f = _d(_d(o.get("publisher")).get("phones"))
+    if not f.get("public"): return "", ""
+    zaps = f.get("whatsapp") if isinstance(f.get("whatsapp"), list) else []
+    zap = next((t for t in map(norm_tel, zaps) if t), "")
+    tel = next((t for t in (norm_tel(_d(f.get(k)).get("number")) for k in ("cellphone", "commercial", "landline")) if t), "")
+    return zap, tel or zap
+
 def cnm_item(o, ponto, cidade):
     pr = _d(o.get("prices"))
     aluguel = num(pr.get("rawPrice")) or _brl(pr.get("main"))
@@ -684,6 +779,7 @@ def cnm_item(o, ponto, cidade):
         "fotos": (o.get("_fotos") or ([CNM_IMG + foto] if foto else []))[:MAX_FOTOS], "titulo": (o.get("title") or "")[:140],
         "descricao": (o.get("_descricao") or "").strip(),
         "anunciante": (_d(o.get("publisher")).get("name") or "").strip(),
+        "zap": cnm_tel(o)[0], "tel": cnm_tel(o)[1],
         "video": _d(o.get("media")).get("videoUrl") or None,
     }
 
@@ -2228,6 +2324,8 @@ def _absorver(dono, v):
         e = {"fonte": v["fonte"], "url": v["url"]}
         if v.get("anunciante"): e["quem"] = v["anunciante"]
         if v.get("em_breve"): e["breve"] = 1
+        for k in ("zap", "tel"):              # o contato de cada cópia vai junto do link dela
+            if v.get(k) and v.get(k) != dono.get(k): e[k] = v[k]
         links.append(e)
     # a marcação (favorito, oculto, visto) feita em qualquer um dos anúncios vale para o conjunto
     dono["iguais"] = sorted(set(dono.get("iguais") or []) | {v["id"]} | set(v.get("antes") or []))
@@ -2238,8 +2336,9 @@ def _absorver(dono, v):
     if v.get("inicial") and not v.get("criado"): dono["velho"] = True
     if v.get("em_breve") and v["fonte"] != dono["fonte"]: dono["em_breve"] = True
     campos = ["condominio", "iptu", "quartos", "banheiros", "vagas", "endereco", "descricao", "video"]
-    if not dono.get("anunciante") or dono.get("anunciante") == v.get("anunciante"):
+    if dono.get("anunciante") and dono.get("anunciante") == v.get("anunciante"):
         campos += ["tel", "zap"]              # telefone de outra imobiliária não entra no anúncio desta
+    if v.get("sinais"): dono["sinais"] = sorted(set(dono.get("sinais") or []) | set(v["sinais"]))
     for k in campos:
         atual = dono.get(k)
         if (not atual or (isinstance(atual, (int, float)) and atual < 0)) and v.get(k):
@@ -2546,7 +2645,7 @@ def _qa_venda(perim):
 
 def _qa_venda_ret(lngs, lats):
     base = [("fields[%d]" % i, f) for i, f in enumerate(["id", "location", "salePrice", "condominium", "iptu", "area", "bedrooms",
-            "bathrooms", "parkingSpots", "address", "neighbourhood", "regionName", "city", "type", "imageList"])] + [
+            "bathrooms", "parkingSpots", "address", "neighbourhood", "regionName", "city", "type", "imageList", "amenities"])] + [
         ("context.deviceId", "buscador-local"), ("context.listShowing", "true"), ("context.mapShowing", "true"),
         ("context.numPhotos", "4"), ("context.isSSR", "false"), ("filters.businessContext", "SALE"),
         ("filters.location.coordinate.lat", str((min(lats) + max(lats)) / 2)), ("filters.location.coordinate.lng", str((min(lngs) + max(lngs)) / 2)),
@@ -2570,7 +2669,7 @@ def _qa_venda_ret(lngs, lats):
                 "fotos": [f"https://www.quintoandar.com.br/img/med/{f}" for f in (x.get("imageList") or [])[:MAX_FOTOS]],
                 "area": num(x.get("area")), "quartos": int(num(x.get("bedrooms"))), "banheiros": int(num(x.get("bathrooms"))),
                 "vagas": int(num(x.get("parkingSpots"))), "bairro": x.get("neighbourhood") or x.get("regionName") or "",
-                "cidade": x.get("city") or "", "endereco": x.get("address") or ""})
+                "cidade": x.get("city") or "", "endereco": x.get("address") or "", "sinais": sinais_de(x.get("amenities"), True)})
         off += len(hits)
         if not hits or off >= total: break
         time.sleep(1.5)
@@ -2821,10 +2920,6 @@ def _passa_preset(v, d, venda, perim_sel, ruas):
 # Sua cara: 2 de 3 (70 m²+, condomínio R$ 300–700, palavra no texto). Preço abaixo: R$/m² contra vizinhos parecidos
 # (500 m, área ±30%, condomínio ±40%; senão 1 km; senão 500 m sem condomínio; senão o bairro), e a etiqueta vai para os
 # 25% da lista do filtro mais abaixo (nunca menos de 10%). Negociável: 3+ meses no ar com data conhecida ou baixou o preço.
-_PALAVRAS_OP = [r"\btacos?\b", r"janel(ao|oes)|janelas (amplas|grandes)|janela ampla", r"varand",
-                r"sem elevador|nao (tem|possui) elevador|\bescadas?\b(?! (de incendio|rolante))", r"pe[- ]direito",
-                r"\boriginal|predio antigo|classico|art deco|anos (40|50|60|70)"]
-
 def _valor_op(v, venda): return (v.get("preco") if venda else v.get("total")) or 0
 
 def _mediana(l):
@@ -2882,9 +2977,8 @@ class _MercadoOp:
 
 def _etiquetas_op(v, vd, mercado, corte):
     tags = set()
-    txt = sem_acento(" ".join(str(v.get(k) or "") for k in ("titulo", "desc", "desc_mais")))
     c = v.get("condominio") or 0
-    if ((v.get("area") or 0) >= 70) + (300 <= c <= 700) + any(re.search(r, txt) for r in _PALAVRAS_OP) >= 2: tags.add("cara")
+    if (70 <= (v.get("area") or 0) <= 1000) + (300 <= c <= 700) + bool(v.get("pal")) >= 2 and not v.get("jp"): tags.add("cara")
     d = mercado.desconto(v, vd)
     if d is not None and d >= corte: tags.add("preco")
     antigo = v.get("inicial") or v.get("velho")
@@ -3106,7 +3200,10 @@ def gerar_site(estado, meta):
         log("Re-anúncios: falhou:", repr(e)[:150])
     for v in lista:
         v["iptu"] = iptu_do_mes(v)
+    venda_guardada = carregar(VENDA, {})
+    preencher_contatos(lista, [v for v in venda_guardada.values() if isinstance(v, dict)])
     lista = agrupar_repetidos(lista)
+    marcar_palavras(lista)
     somar_iptu(lista)
     try:
         corrigir_ruas(lista)
@@ -3115,7 +3212,7 @@ def gerar_site(estado, meta):
     campos = ["id", "fonte", "url", "lat", "lng", "aprox", "aluguel", "condominio", "iptu", "total", "area",
               "quartos", "banheiros", "vagas", "bairro", "cidade", "endereco", "fotos", "titulo", "primeiro",
               "criado", "inicial", "total_anterior", "mobiliado", "anunciante", "tambem", "tipo", "video", "antes", "tel", "zap",
-              "iguais", "desde", "velho", "em_breve"]
+              "iguais", "desde", "velho", "em_breve", "pal", "jp"]
     FOTOS_SITE, DESC_SITE, FOTOS_VENDA = 4, 180, 30
     import hashlib, shutil
     det_dir = SITE / "det"
@@ -3153,9 +3250,9 @@ def gerar_site(estado, meta):
     log(f"Repetidos entre sites juntados: {sum(len(v.get('tambem', [])) for v in lista)}")
     cv = ["id", "fonte", "url", "lat", "lng", "aprox", "neg", "preco", "preco_anterior", "condominio", "iptu", "area", "quartos",
           "banheiros", "vagas", "bairro", "cidade", "endereco", "titulo", "primeiro", "criado", "inicial", "anunciante", "tipo", "tel", "zap", "tambem",
-          "iguais", "desde", "velho"]
+          "iguais", "desde", "velho", "pal", "jp"]
     venda, brutos_v = [], []  # arquivo à parte: a página só baixa quando a pessoa escolhe Venda ou Ambos
-    for v in carregar(VENDA, {}).values():
+    for v in venda_guardada.values():
         if not isinstance(v, dict): continue
         if sem_acento(v.get("cidade")) not in CIDADES_OK or not v.get("preco"): continue
         if v.get("lat") is None or v.get("lng") is None:   # sem coordenada: entra se o bairro é do perímetro (como no aluguel)
@@ -3173,6 +3270,7 @@ def gerar_site(estado, meta):
     # (pasta própria e 256 pedaços, porque a venda tem muito mais anúncios; até FOTOS_VENDA fotos por anúncio)
     pedacos_v = {}
     vendas_g = agrupar_venda(brutos_v)
+    marcar_palavras(vendas_g)
     try:
         (SITE / "sites_novos.json").write_text(json.dumps({"gerado": iso(t), "links": novos_por_link(lista, vendas_g)}, separators=(",", ":")), encoding="utf-8")
     except Exception as e:

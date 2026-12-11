@@ -266,12 +266,16 @@ body.com-amp{overflow:hidden}
 }
 /* contato */
 .contato{display:flex;flex-direction:column;gap:6px;margin-top:2px}
-.tel-bt{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--ink);padding:5px 11px 5px 9px;border-radius:999px;border:1px solid var(--line)}
-.tel-bt:hover{border-color:var(--ink3)}
-.tel-bt svg{width:14px;height:14px;display:block}
-.tel-bt .zap{color:#25a244}
+.contato-l{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.zap-bt,.lig-bt{display:inline-flex;align-items:center;gap:7px;min-height:38px;padding:0 16px;border-radius:999px;font-size:14px;font-weight:700;text-decoration:none}
+.contato a.zap-bt{background:#25d366;color:#08331a}
+.contato a.lig-bt{border:1px solid var(--line);color:var(--ink);font-weight:600;font-size:13px}
+.zap-bt svg{width:18px;height:18px}.lig-bt svg{width:14px;height:14px}
+.mais-bt{min-height:38px;padding:0 10px;font-size:12.5px;color:var(--ink2,var(--ink));white-space:nowrap}
+.contato-i small{display:block;margin-bottom:4px;font-size:12px}
+.contato-i>div{display:flex;gap:6px;flex-wrap:wrap}
 .contato-op{display:none;gap:6px;flex-wrap:wrap}
-.contato.aberto .contato-op{display:flex}
+.contato.aberto .contato-op{display:flex;flex-direction:column;gap:10px}
 .contato-op a,.contato-op button{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;padding:6px 12px;border-radius:999px;border:1px solid var(--line);color:var(--ink);text-decoration:none}
 .contato-op a.wa{background:#25d366;border-color:#25d366;color:#08331a}
 .contato-op svg{width:14px;height:14px}
@@ -570,7 +574,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <div class="rot-sub">Precisa ter</div>
       <div class="chips" id="fOpModo"><button data-v="qualquer">Qualquer uma</button><button data-v="duas">2 ou mais</button><button data-v="todas">Todas as escolhidas</button></div>
       <div class="nota">Para ver só as oportunidades, escolha “Oportunidades” em Mostrar (ou no botão do topo do mapa).
-        <b>Sua cara</b>: pelo menos 2 de 3: 70 m² ou mais; condomínio de R$ 300 a 700; taco, janelão, varanda, escada/sem elevador, pé-direito alto ou prédio antigo no texto (só 1 em cada 5 anúncios traz texto).
+        <b>Sua cara</b>: pelo menos 2 de 3: 70 m² ou mais; condomínio de R$ 300 a 700; varanda ou sacada, sala de 2 ambientes, janela ampla, área externa (garden, quintal, terraço), taco, escada/sem elevador, pé-direito alto ou prédio antigo. Vale o que está no texto ou na ficha do anúncio. Se o texto fala em janela pequena, não entra.
         <b>Preço abaixo</b>: compara o R$/m² com o de anúncios parecidos ao redor (raio de 500 m, área e condomínio parecidos; se faltar base, 1 km ou o bairro) em todo o mercado coletado. Como dentro do seu teto quase tudo já fica abaixo do mercado, a etiqueta vai para os 25% da sua lista que estão mais abaixo dos vizinhos.
         <b>Negociável</b>: no ar há 3 meses ou mais (compra) ou 45 dias ou mais (aluguel), ou já baixou o preço em 3% ou mais.</div>
     </div>
@@ -1207,14 +1211,10 @@ function desconto(x){
 const BAIXA_MIN = 0.03;
 const baixou = x => (x.preco_anterior > 0 && x.preco <= x.preco_anterior * (1 - BAIXA_MIN)) || (x.total_anterior > 0 && x.total <= x.total_anterior * (1 - BAIXA_MIN));
 /* ---------- oportunidades: três etiquetas ----------
-   a sua cara: pelo menos 2 de 3 — amplo (70 m²+), condomínio de R$ 300 a 700, palavra no texto (taco, janelão, varanda, escada…)
+   a sua cara: pelo menos 2 de 3 — amplo (70 m²+), condomínio de R$ 300 a 700, algo do gosto do usuário (x.pal, calculado em PALAVRAS no coletor.py)
    preço abaixo: R$/m² 10% ou mais abaixo da mediana do bairro
    negociável: no ar há 3 meses (compra) ou 45 dias (aluguel), com data conhecida, ou baixou 3% ou mais */
 const MESES_NEG = x => x.neg === 'venda' ? 3 : 1.5;
-const PALAVRAS = [   // [rótulo, expressão no texto sem acento]
-  ['taco', /\btacos?\b/], ['janelão', /janel(ao|oes)|janelas (amplas|grandes)|janela ampla/], ['varanda', /varand/],
-  ['sem elevador', /sem elevador|nao (tem|possui) elevador|\bescadas?\b(?! (de incendio|rolante))/],
-  ['pé-direito alto', /pe[- ]direito/], ['prédio antigo', /\boriginal|predio antigo|classico|art deco|anos (40|50|60|70)/]];
 const ETQ = {cara:'Sua cara', preco:'Preço abaixo', negociar:'Negociável'};
 // "preço abaixo": mede cada anúncio contra os vizinhos parecidos (raio de 500 m, área ±30%, condomínio ±40%, que indica
 // o padrão do prédio) em todo o mercado coletado; a etiqueta vai para os 25% da sua lista que estão mais abaixo dos vizinhos
@@ -1276,10 +1276,9 @@ function etiquetas(x){
   if (x._et && x._et.k === k) return x._et;
   const e = {k, tags: [], porque: {}};
   // a sua cara
-  const t = normTxt([x.titulo, x.desc, x.desc_mais].filter(Boolean).join(' '));
-  const pal = PALAVRAS.filter(([, re]) => re.test(t)).map(([r]) => r);
-  const c = x.condominio || 0, amplo = (x.area || 0) >= 70, cond = c >= 300 && c <= 700;
-  if (amplo + cond + (pal.length > 0) >= 2) {
+  const pal = x.pal || [];
+  const c = x.condominio || 0, amplo = x.area >= 70 && x.area <= 1000, cond = c >= 300 && c <= 700;
+  if (!x.jp && amplo + cond + (pal.length > 0) >= 2) {   // jp: o texto fala em janela pequena
     e.tags.push('cara');
     e.porque.cara = [amplo ? x.area + ' m²' : '', cond ? 'cond. ' + brl(c) : ''].filter(Boolean).concat(pal).join(' · ');
   }
@@ -1472,19 +1471,38 @@ function barra(x, noMapa){
   </div>`;
 }
 function fmtTel(n){ return n.length === 11 ? `(${n.slice(0,2)}) ${n.slice(2,7)}-${n.slice(7)}` : `(${n.slice(0,2)}) ${n.slice(2,6)}-${n.slice(6)}`; }
-// telefone do anunciante: toca no número e escolhe WhatsApp, ligar ou copiar
+// contatos do anúncio: o de quem anuncia e os das cópias em outros sites, sem repetir número; a central do QuintoAndar fica por último
+const ZAP_QA = '1150280245';
+function contatos(x){
+  const L = [], ja = new Set();
+  const por = (o, url, quem) => {
+    const zap = o.zap || (o.tel && o.tel.length === 11 ? o.tel : ''), tel = o.tel || o.zap, n = zap || tel;
+    if (!n || ja.has(n)) return;
+    ja.add(n); L.push({zap, tel, url, quem: n === ZAP_QA ? 'QuintoAndar' : quem});
+  };
+  por(x, x.url, x.anunciante || x.fonte);
+  (x.tambem || []).forEach(t => por(t, t.url, t.quem || t.fonte));
+  const peso = c => c.zap === ZAP_QA ? 1 : c.zap ? 0 : 2;
+  return L.sort((a, b) => peso(a) - peso(b));
+}
+function linkZap(c, x){
+  const msg = x.neg === 'venda' ? 'Olá! Eu tenho interesse em comprar este imóvel: ' : 'Olá! Eu tenho interesse em alugar este imóvel: ';
+  return `https://wa.me/55${c.zap}?text=${encodeURIComponent(msg + c.url)}`;
+}
+// um toque no botão verde já abre o WhatsApp com a mensagem e o link do imóvel; "Mais" mostra número, ligar, copiar e as outras imobiliárias
 function contato(x){
-  const zap = x.zap || (x.tel && x.tel.length === 11 ? x.tel : ''), tel = x.tel || x.zap;
-  if (!tel) return '';
-  const msg = encodeURIComponent(`Olá! Vi este imóvel e tenho interesse: ${x.url}`);
-  return `<div class="contato">
-    <button class="tel-bt" data-a="tel" data-id="${esc(x.id)}" title="Contato do anunciante">${zap ? `<span class="zap">${IC.zap}</span>` : IC.tel}<span class="num">${fmtTel(zap || tel)}</span></button>
-    <div class="contato-op">
-      ${zap ? `<a class="wa" href="https://wa.me/55${zap}?text=${msg}" target="_blank" rel="noopener">${IC.zap} WhatsApp</a>` : ''}
-      <a href="tel:+55${tel}">${IC.tel} Ligar${zap && tel !== zap ? ' ' + fmtTel(tel) : ''}</a>
-      <button data-a="copiartel" data-id="${esc(x.id)}">${IC.copiar} Copiar número</button>
-    </div>
-  </div>`;
+  if (x.fonte === 'Caixa') return '';
+  const L = contatos(x), p = L[0];
+  if (!p) return `<div class="contato"><div class="contato-l"><a class="lig-bt" href="${esc(x.url)}" target="_blank" rel="noopener" data-a="abrir" data-id="${esc(x.id)}">Contato pelo site (${esc(x.fonte)})</a></div></div>`;
+  const op = c => `<div class="contato-i"><small>${esc(c.quem)} · ${fmtTel(c.zap || c.tel)}</small><div>
+      ${c.zap ? `<a class="wa" href="${linkZap(c, x)}" target="_blank" rel="noopener">${IC.zap} WhatsApp</a>` : ''}
+      <a href="tel:+55${c.tel}">${IC.tel} Ligar${c.zap && c.tel !== c.zap ? ' ' + fmtTel(c.tel) : ''}</a>
+      <button data-a="copiartel" data-id="${esc(x.id)}" data-n="${c.zap || c.tel}">${IC.copiar} Copiar</button></div></div>`;
+  return `<div class="contato"><div class="contato-l">
+      ${p.zap ? `<a class="zap-bt" href="${linkZap(p, x)}" target="_blank" rel="noopener" title="Abrir o WhatsApp com a mensagem pronta">${IC.zap} WhatsApp</a>`
+              : `<a class="lig-bt" href="tel:+55${p.tel}">${IC.tel} Ligar ${fmtTel(p.tel)}</a>`}
+      <button class="mais-bt" data-a="tel" data-id="${esc(x.id)}" aria-label="Ver os contatos">${L.length > 1 ? L.length + ' contatos' : 'Número'} ▾</button>
+    </div><div class="contato-op">${L.map(op).join('')}</div></div>`;
 }
 // anúncio ampliado (não é tela cheia): fotos grandes, descrição completa; fecha clicando fora, no ✕ ou com Esc
 async function abrirAmpliado(x){
@@ -2466,7 +2484,7 @@ document.addEventListener('click', e => {
   if (a === 'abrir') { marcarAberto(id); return; }   // o link segue normalmente
   if (a === 'semrua') { e.stopPropagation(); fecharAmpliado(); ocultarRua(x.endereco, x.cidade); return; }
   if (a === 'copiar') { copiar(x.url); return; }
-  if (a === 'copiartel') { copiar(x.zap || x.tel); return; }
+  if (a === 'copiartel') { copiar(b.dataset.n || x.zap || x.tel); return; }
   if (a === 'tel') { e.stopPropagation(); b.closest('.contato').classList.toggle('aberto'); return; }
   if (a === 'ampliar') { e.stopPropagation(); abrirAmpliado(x); return; }
   if (a === 'rua') { e.stopPropagation(); abrirRua(x); return; }
