@@ -426,6 +426,17 @@ body.com-amp{overflow:hidden}
 .etq.aberto{background:#cbcbc5;color:#5b5b55;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
 .etq.aberto i{opacity:.55}
 .etq.oculto{opacity:.5;text-decoration:line-through}
+.etq.enc1{background:#dbe9ff;color:#1f4e8c}
+.etq.enc2{background:#c9f2d6;color:#0f5a2c}
+:root[data-theme="dark"] .etq.enc1{background:#23406b;color:#d5e5ff}
+:root[data-theme="dark"] .etq.enc2{background:#1d5a37;color:#d3f7df}
+.etq .fez{font-size:11px;line-height:1}
+.enc{display:none}
+.enc.n1,.enc.n2{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;padding:6px 10px;border-radius:10px;margin-top:4px}
+.enc.n1{background:#dbe9ff;color:#1f4e8c}.enc.n2{background:#c9f2d6;color:#0f5a2c}
+:root[data-theme="dark"] .enc.n1{background:#23406b;color:#d5e5ff}:root[data-theme="dark"] .enc.n2{background:#1d5a37;color:#d3f7df}
+.enc button{font-size:12px;text-decoration:underline;color:inherit;flex:none}
+.card.sumido{border:1px dashed var(--line);border-radius:14px;padding:12px}
 .etq.ativo{background:#141414;color:#fff;box-shadow:0 0 0 2px #fff,0 3px 10px rgba(0,0,0,.4)}
 .etq.ativo i{opacity:1}
 .etq.ultimo{border-color:#8b3fd1;box-shadow:0 0 0 2px #fff,0 0 0 4px #8b3fd1,0 3px 10px rgba(0,0,0,.35)}
@@ -714,7 +725,7 @@ let DADOS = {anuncios: []};
 let CONFIG = {};
 // "vistos" é o nome antigo da marcação que hoje é "oculto"; "abertos" marca sozinho o que já foi clicado
 let MEM = LS.get('memoria', {favoritos:{}, vistos:{}, abertos:{}, perimetro:null, perimetro_t:0});
-MEM.favoritos ||= {}; MEM.vistos ||= {}; MEM.abertos ||= {}; MEM.presets ||= {}; MEM.ruas ||= {}; MEM.visitas ||= {}; MEM.sitesFav ||= {};
+MEM.favoritos ||= {}; MEM.vistos ||= {}; MEM.abertos ||= {}; MEM.presets ||= {}; MEM.ruas ||= {}; MEM.visitas ||= {}; MEM.sitesFav ||= {}; MEM.acoes ||= {};
 // rua que já começa oculta; t:1 faz qualquer mudança feita na tela (aqui ou noutro aparelho) valer mais
 const RUA_INICIAL = 'niteroi:araujo pimenta';
 MEM.ruas[RUA_INICIAL] ||= {v:true, nome:'Rua Doutor Araújo Pimenta', cidade:'Niterói', t:1};
@@ -900,10 +911,10 @@ const Nuvem = {
       toast('Sem permissão para ler a memória desta conta');
     }
   },
-  serializar(m){ return {favoritos: m.favoritos, vistos: m.vistos, abertos: m.abertos || {}, presets: m.presets || {}, ruas: m.ruas || {}, visitas: m.visitas || {}, sitesFav: m.sitesFav || {}, perimetro: JSON.stringify(m.perimetro || null), perimetro_t: m.perimetro_t || 0,
+  serializar(m){ return {favoritos: m.favoritos, vistos: m.vistos, abertos: m.abertos || {}, presets: m.presets || {}, ruas: m.ruas || {}, visitas: m.visitas || {}, sitesFav: m.sitesFav || {}, acoes: m.acoes || {}, perimetro: JSON.stringify(m.perimetro || null), perimetro_t: m.perimetro_t || 0,
     filtros: JSON.stringify(m.filtros || null), filtros_t: m.filtros_t || 0}; },
   ler(d){ let p = null, f = null; try { p = JSON.parse(d.perimetro || 'null'); } catch {} try { f = JSON.parse(d.filtros || 'null'); } catch {}
-    return {favoritos: d.favoritos || {}, vistos: d.vistos || {}, abertos: d.abertos || {}, presets: d.presets || {}, ruas: d.ruas || {}, visitas: d.visitas || {}, sitesFav: d.sitesFav || {}, perimetro: p, perimetro_t: d.perimetro_t || 0, filtros: f, filtros_t: d.filtros_t || 0}; },
+    return {favoritos: d.favoritos || {}, vistos: d.vistos || {}, abertos: d.abertos || {}, presets: d.presets || {}, ruas: d.ruas || {}, visitas: d.visitas || {}, sitesFav: d.sitesFav || {}, acoes: d.acoes || {}, perimetro: p, perimetro_t: d.perimetro_t || 0, filtros: f, filtros_t: d.filtros_t || 0}; },
   // marca que o site foi usado (no máximo uma vez por hora); a coleta automática pausa após 7 dias sem uso
   async registrarUso(){
     if (!this.user) return;
@@ -935,6 +946,12 @@ function juntar(a, b){
   const m = {favoritos:{}, vistos:{}, abertos:Object.assign({}, a.abertos || {}), visitas:{}, perimetro:null, perimetro_t:0};
   for (const [k, v] of Object.entries(b.abertos || {})) if (!m.abertos[k] || Math.abs(m.abertos[k]) <= Math.abs(v)) m.abertos[k] = v;
   for (const k of new Set([...Object.keys(a.visitas || {}), ...Object.keys(b.visitas || {})])) m.visitas[k] = Math.max((a.visitas || {})[k] || 0, (b.visitas || {})[k] || 0);   // vale a consulta mais recente
+  m.acoes = {};   // encaminhamentos: em cada campo vale a data mais recente
+  for (const o of [a.acoes || {}, b.acoes || {}]) for (const [id, v] of Object.entries(o)) {
+    const d = m.acoes[id] ||= {};
+    for (const c of ['z', 'l', 's', 'x']) if ((v[c] || 0) > (d[c] || 0)) d[c] = v[c];
+    if (v.r) d.r = v.r;
+  }
   for (const k of ['favoritos','vistos','presets','ruas','sitesFav']) {
     m[k] = Object.assign({}, a[k] || {});
     for (const [id, v] of Object.entries(b[k] || {})) if (!m[k][id] || (m[k][id].t || 0) <= (v.t || 0)) m[k][id] = v;
@@ -954,6 +971,59 @@ function marcar(tipo, id){
   LS.set('memoria', MEM);
   Nuvem.marcacao(tipo, valores);
   aplicarMarcacao(id);
+}
+// encaminhamentos: o que a pessoa fez com o anúncio. MEM.acoes[id] = {z: WhatsApp, l: ligação ou número copiado, s: abriu o anúncio
+// no site, x: desfez (tudo em segundos), r: resumo para quando o anúncio sair do ar}
+function acaoDe(x){
+  const d = {z:0, l:0, s:0, x:0};
+  for (const id of [x.id].concat(outrosIds(x))) { const v = MEM.acoes[id]; if (v) for (const c in d) d[c] = Math.max(d[c], v[c] || 0); }
+  return acaoValida(d);
+}
+function acaoValida(d){
+  const at = c => (d[c] || 0) > (d.x || 0) ? d[c] : 0, z = at('z'), l = at('l'), s = at('s');
+  return {z, l, s, t: Math.max(z, l, s), n: z || l ? 2 : s ? 1 : 0};   // n: 0 nada, 1 abriu o anúncio, 2 entrou em contato
+}
+function registrarAcao(x, c){
+  const t = Math.floor(Date.now() / 1000), v = MEM.acoes[x.id] = Object.assign({}, MEM.acoes[x.id], {[c]: t});
+  v.r = {u: x.url, p: valor(x) || 0, l: [x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '), d: detalhes(x), neg: x.neg || 'aluguel', f: (x.fotos || [])[0] || '', q: x.anunciante || x.fonte};
+  LS.set('memoria', MEM);
+  Nuvem.marcacao('acoes', {[x.id]: v});
+  pintarPino(x.id); pintarEnc(x);
+}
+const ROT_ACAO = {z:'WhatsApp', l:'ligação', s:'abri o anúncio'};
+function textoAcao(a){
+  return ['z', 'l', 's'].filter(c => a[c]).map(c => ROT_ACAO[c] + ' ' + quando(new Date(a[c] * 1000).toISOString())).join(' · ');
+}
+function encInfo(x){
+  const a = acaoDe(x);
+  return `<div class="enc${a.n ? ' n' + a.n : ''}" data-enc="${esc(x.id)}">${a.n ? `<span><b>${a.n === 2 ? '✓ Contatado' : '↗ Anúncio aberto'}</b> ${esc(textoAcao(a))}</span><button data-a="desacao" data-id="${esc(x.id)}" title="Tirar este registro">desfazer</button>` : ''}</div>`;
+}
+function pintarEnc(x){ document.querySelectorAll(`.enc[data-enc="${CSS.escape(x.id)}"]`).forEach(e => e.outerHTML = encInfo(x)); }
+// os filtros de "Mostrar": todos, não vistos, vistos, vistos sem encaminhamento, encaminhados, contatados
+const passaVisao = x => {
+  const v = st.visao;
+  if (v === 'todos') return true;
+  if (v === 'nao') return !aberto(x);
+  if (v === 'sim') return aberto(x);
+  const n = acaoDe(x).n;
+  return v === 'con' ? n === 2 : v === 'enc' ? n > 0 : aberto(x) && !n;
+};
+// encaminhados que saíram do ar: o resumo guardado na hora continua na lista
+function encaminhadosSumidos(){
+  if (!['enc', 'con'].includes(st.visao) || !DADOS.anuncios.length) return [];
+  const ha = new Set(); DADOS.anuncios.forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
+  return Object.entries(MEM.acoes).map(([id, v]) => ({id, sumido: v.r, a: acaoValida(v)}))
+    .filter(o => o.sumido && !ha.has(o.id) && o.a.n >= (st.visao === 'con' ? 2 : 1) && !o.id.startsWith('cx-') &&
+      (st.neg === 'ambos' || o.sumido.neg === st.neg) && (o.sumido.neg !== 'venda' || VENDA_L))
+    .sort((p, q) => q.a.t - p.a.t);
+}
+function cardSumido(o){
+  const s = o.sumido;
+  return `<article class="card sumido" data-cid="${esc(o.id)}"><div class="info">
+    <div class="preco"><b class="num">${brl(s.p)}</b><small>${s.neg === 'venda' ? 'à venda' : 'aluguel'}</small></div>
+    <div class="meta">${esc(s.d || '')}</div><div class="local">${esc(s.l || '')}</div><div class="meta">${esc(s.q || '')}</div>
+    <div class="enc n${o.a.n}"><span><b>${o.a.n === 2 ? '✓ Contatado' : '↗ Anúncio aberto'}</b> ${esc(textoAcao(o.a))}</span></div>
+    <div class="meta">Saiu da coleta: o anúncio pode ter sido retirado. <a href="${esc(s.u)}" target="_blank" rel="noopener">Tentar abrir ↗</a></div></div></article>`;
 }
 // visto por último (neste aparelho): fica destacado e aparece mesmo que "Mostrar" esteja em vistos, não vistos, favoritos ou oportunidades
 let ULTIMO = LS.get('ultimo_visto', null);
@@ -1155,7 +1225,7 @@ function caixaInfo(x, aberto = false){
       </ol></dd>
       <dt>Além do preço</dt><dd>ITBI (3% no Rio e em Niterói) e registro em cartório. Não há direito de arrependimento depois da proposta.</dd>
     </dl></details>
-    ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">Ver na Caixa: regras, averbação e dívidas ↗</a>` : ''}${CAIXA_DATA ? ` <span>· lista de ${esc(CAIXA_DATA)}</span>` : ''}</div>`;
+    ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" data-a="abrir" data-id="${esc(x.id)}">Ver na Caixa: regras, averbação e dívidas ↗</a>` : ''}${CAIXA_DATA ? ` <span>· lista de ${esc(CAIXA_DATA)}</span>` : ''}</div>`;
 }
 function filtrar(){
   const regras = regrasRua();
@@ -1172,7 +1242,7 @@ function filtrar(){
     (st.tipo === 'todos' || (x.tipo || 'Apartamento') === st.tipo) &&
     (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
     (!st.novo || naData(x, st.novo)) &&
-    (ehUltimo(x) || (st.visao === 'todos' || (st.visao === 'sim') === aberto(x)) && (!st.soFav || fav(x)) && (!st.soOport || ehOport(x))) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
+    (ehUltimo(x) || passaVisao(x) && (!st.soFav || fav(x)) && (!st.soOport || ehOport(x))) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
     (x.fonte !== 'Imobiliárias' || !st.agOff.includes(x.anunciante)) &&
     (st.ocultos === 'mostrar' || (st.ocultos === 'so') === oculto(x)) &&
     (!st.perim || x.lat == null || noPerimetro(x))
@@ -1512,17 +1582,18 @@ function linkZap(c, x){
   return `https://wa.me/55${c.zap}?text=${encodeURIComponent(msg + c.url)}`;
 }
 // um toque no botão verde já abre o WhatsApp com a mensagem e o link do imóvel; "Mais" mostra número, ligar, copiar e as outras imobiliárias
-function contato(x){
+const contato = x => contatoBt(x) + encInfo(x);
+function contatoBt(x){
   if (x.fonte === 'Caixa') return '';
   const L = contatos(x), p = L[0];
   if (!p) return `<div class="contato"><div class="contato-l"><a class="lig-bt" href="${esc(x.url)}" target="_blank" rel="noopener" data-a="abrir" data-id="${esc(x.id)}">Contato pelo site (${esc(x.fonte)})</a></div></div>`;
   const op = c => `<div class="contato-i"><small>${esc(c.quem)} · ${fmtTel(c.zap || c.tel)}</small><div>
-      ${c.zap ? `<a class="wa" href="${linkZap(c, x)}" target="_blank" rel="noopener">${IC.zap} WhatsApp</a>` : ''}
-      <a href="tel:+55${c.tel}">${IC.tel} Ligar${c.zap && c.tel !== c.zap ? ' ' + fmtTel(c.tel) : ''}</a>
+      ${c.zap ? `<a class="wa" data-a="zap" data-id="${esc(x.id)}" href="${linkZap(c, x)}" target="_blank" rel="noopener">${IC.zap} WhatsApp</a>` : ''}
+      <a data-a="ligar" data-id="${esc(x.id)}" href="tel:+55${c.tel}">${IC.tel} Ligar${c.zap && c.tel !== c.zap ? ' ' + fmtTel(c.tel) : ''}</a>
       <button data-a="copiartel" data-id="${esc(x.id)}" data-n="${c.zap || c.tel}">${IC.copiar} Copiar</button></div></div>`;
   return `<div class="contato"><div class="contato-l">
-      ${p.zap ? `<a class="zap-bt" href="${linkZap(p, x)}" target="_blank" rel="noopener" title="Abrir o WhatsApp com a mensagem pronta">${IC.zap} WhatsApp</a>`
-              : `<a class="lig-bt" href="tel:+55${p.tel}">${IC.tel} Ligar ${fmtTel(p.tel)}</a>`}
+      ${p.zap ? `<a class="zap-bt" data-a="zap" data-id="${esc(x.id)}" href="${linkZap(p, x)}" target="_blank" rel="noopener" title="Abrir o WhatsApp com a mensagem pronta">${IC.zap} WhatsApp</a>`
+              : `<a class="lig-bt" data-a="ligar" data-id="${esc(x.id)}" href="tel:+55${p.tel}">${IC.tel} Ligar ${fmtTel(p.tel)}</a>`}
       <button class="mais-bt" data-a="tel" data-id="${esc(x.id)}" aria-label="Ver os contatos">${L.length > 1 ? L.length + ' contatos' : 'Número'} ▾</button>
     </div><div class="contato-op">${L.map(op).join('')}</div></div>`;
 }
@@ -1610,6 +1681,7 @@ function precoGrande(x){
     : `<div class="preco"><b class="num">${brl(x.total)}</b><small${x.iptu ? '' : ' title="O anúncio não informa o IPTU"'}>${x.iptu ? 'aluguel + cond. + IPTU' : 'aluguel + cond. (IPTU não informado)'}</small>${extra}</div>`;
 }
 function card(x){
+  if (x.sumido) return cardSumido(x);
   return `<article class="card ${oculto(x) ? 'oculto' : ''} ${aberto(x) ? 'aberto' : ''} ${ehUltimo(x) ? 'ultimo' : ''}" data-cid="${esc(x.id)}">
     ${carrossel(x, {semEstrela:true})}
     <div class="info">
@@ -1814,11 +1886,12 @@ function icone(x){
   if (aberto(x)) c.push('aberto');
   if (oculto(x)) c.push('oculto');
   if (pinoAtivo === x.id) c.push('ativo');
+  const enc = acaoDe(x).n; if (enc) c.push('enc' + enc);
   const ult = ehUltimo(x); if (ult) c.push('ultimo');
   const op = ehOport(x); if (op) c.push('op');   // oportunidade (pelas etiquetas escolhidas): bolinha vira losango
-  const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
+  const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', enc === 2 ? 'contatado' : enc ? 'anúncio aberto' : aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
   return L.divIcon({className:'etq-wrap', iconSize:[0,0], iconAnchor:[0,0], popupAnchor:[0,-12],
-    html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}<span>${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}${ult ? '<em>visto por último</em>' : ''}</div>`});
+    html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}${enc ? `<span class="fez">${enc === 2 ? '✓' : '↗'}</span>` : ''}<span>${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}${ult ? '<em>visto por último</em>' : ''}</div>`});
 }
 // as já abertas ficam por baixo das que ainda não foram vistas
 const ordemPino = x => pinoAtivo === x.id ? 2000 : ehUltimo(x) ? 1500 : aberto(x) ? -500 : 0;
@@ -2039,7 +2112,10 @@ const PASSO = 48;
 function desenharLista(){
   listaAtual = ordenar(visiveis.filter(x => st.endereco === 'todos' || (st.endereco === 'sem' ? x.lat == null : x.lat != null)));
   const iu = listaAtual.findIndex(ehUltimo);
-  if (iu > 0) listaAtual.unshift(listaAtual.splice(iu, 1)[0]);   // o último visto vem primeiro
+  if (iu > 0 && !['enc', 'con'].includes(st.visao)) listaAtual.unshift(listaAtual.splice(iu, 1)[0]);   // o último visto vem primeiro
+  if (st.visao === 'enc' || st.visao === 'con') listaAtual.sort((p, q) => acaoDe(q).t - acaoDe(p).t);   // o encaminhamento mais recente primeiro
+  const nFora = st.endereco === 'sem' ? [] : encaminhadosSumidos();
+  listaAtual = listaAtual.concat(nFora);
   mostrados = 0;
   $('#grade').innerHTML = '';
   const nSem = visiveis.filter(x => x.lat == null).length;
@@ -2273,7 +2349,7 @@ $('#btDetalhar').addEventListener('click', () => { st.detalhe = !st.detalhe; pin
 REPINTA.push(pintarDetalhe); pintarDetalhe(); chips('#fQuartos', 'quartos', Number); chips('#fTipo', 'tipo', String); chips('#fEndereco', 'endereco', String); chips('.fNovo', 'novo', Number);
 // botões de "Mostrar": favoritos liga/desliga; ocultos gira entre escondidos → junto com os outros → só eles
 const CICLO_OCULTO = {esconder:'mostrar', mostrar:'so', so:'esconder'};
-var ROT_VISAO = {todos:'Vistos e não vistos', nao:'Não vistos', sim:'Vistos'};
+var ROT_VISAO = {todos:'Vistos e não vistos', nao:'Não vistos', sim:'Vistos', sem:'Vistos sem encaminhamento', enc:'Encaminhados', con:'Contatados'};
 // rótulo do botão: o que está ligado, junto (ex.: "◆ Oportunidades · não vistos")
 function rotuloVisao(){
   const p = [st.soOport && '◆ Oportunidades', st.soFav && '★ Favoritos'].filter(Boolean);
@@ -2310,10 +2386,10 @@ function abrirMenuVisao(b){
   m.className = 'at-menu visao'; m.dono = b;
   m.innerHTML = Object.entries(ROT_VISAO).map(([v, r]) => `<button type="button" data-vis="${v}">${r}</button>`).join('') +
     '<hr><button type="button" class="tog" data-so="fav">★ Só favoritos</button><button type="button" class="tog" data-so="oport">◆ Só oportunidades</button>' +
-    '<small>Os dois de baixo se somam ao de cima.</small>';
+    '<small>Estes dois se somam ao de cima.<br>Encaminhados: abri no site ou entrei em contato.<br>Contatados: WhatsApp ou ligação.</small>';
   const r = b.getBoundingClientRect();
   m.style.position = 'fixed'; m.style.top = (r.bottom + 6) + 'px';
-  m.style.left = Math.max(10, Math.min(r.left, innerWidth - 210)) + 'px';
+  m.style.left = Math.max(10, Math.min(r.left, innerWidth - 270)) + 'px';
   m.addEventListener('click', e => {
     const x = e.target.closest('button'); if (!x) return; e.stopPropagation();
     if (x.dataset.vis) st.visao = x.dataset.vis;
@@ -2527,7 +2603,7 @@ function verNoMapa(x){
 async function copiar(txt){
   try { await navigator.clipboard.writeText(txt); }
   catch { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
-  toast('Link copiado');
+  toast('Copiado');
 }
 const porId = id => DADOS.anuncios.find(x => x.id === id);
 // fotos: trilho horizontal que acompanha o dedo/mouse e desliza suave até a próxima
@@ -2571,10 +2647,16 @@ document.addEventListener('click', e => {
     const carr = b.closest('.carr'); completarFotos(carr); trocarFoto(carr, a === 'ant' ? -1 : 1); return;
   }
   const id = b.dataset.id; const x = porId(id); if (!x) return;
-  if (a === 'abrir') { marcarAberto(id); return; }   // o link segue normalmente
+  if (a === 'zap' || a === 'ligar') { marcarAberto(id); registrarAcao(x, a === 'zap' ? 'z' : 'l'); return; }   // o link segue normalmente
+  if (a === 'desacao') {
+    e.stopPropagation(); const t = Math.floor(Date.now() / 1000), vals = {};
+    for (const i of [x.id].concat(outrosIds(x))) if (i === x.id || MEM.acoes[i]) vals[i] = MEM.acoes[i] = Object.assign({}, MEM.acoes[i], {x: t});
+    LS.set('memoria', MEM); Nuvem.marcacao('acoes', vals); pintarPino(id); pintarEnc(x); toast('Registro tirado'); return;
+  }
+  if (a === 'abrir') { marcarAberto(id); registrarAcao(x, 's'); return; }   // o link segue normalmente
   if (a === 'semrua') { e.stopPropagation(); fecharAmpliado(); ocultarRua(x.endereco, x.cidade); return; }
   if (a === 'copiar') { copiar(x.url); return; }
-  if (a === 'copiartel') { copiar(b.dataset.n || x.zap || x.tel); return; }
+  if (a === 'copiartel') { registrarAcao(x, 'l'); copiar(b.dataset.n || x.zap || x.tel); return; }
   if (a === 'tel') { e.stopPropagation(); b.closest('.contato').classList.toggle('aberto'); return; }
   if (a === 'ampliar') { e.stopPropagation(); abrirAmpliado(x); return; }
   if (a === 'rua') { e.stopPropagation(); abrirRua(x); return; }
@@ -2713,7 +2795,7 @@ function selecaoAtual(){
 }
 // compara só o que tem efeito: régua escondida não conta como mudança
 // filtros salvos antigos: visao podia ser 'fav' ou 'oport' (opção única); hoje são liga-desliga à parte
-const visaoDe = d => ['nao', 'sim'].includes(d.visao) ? d.visao : d.soNovos ? 'nao' : 'todos';
+const visaoDe = d => ['nao', 'sim', 'sem', 'enc', 'con'].includes(d.visao) ? d.visao : d.soNovos ? 'nao' : 'todos';
 const favDe = d => !!d.soFav || d.visao === 'fav';
 const oportDe = d => !!d.soOport || d.visao === 'oport';
 function assinatura(d){
@@ -2742,7 +2824,7 @@ function resumo(d){
   if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias', '-720':'há mais de 1 mês', '-2160':'há mais de 3 meses', '-4320':'há mais de 6 meses', '-8760':'há mais de 1 ano'})[d.novo]);
   if (oportDe(d)) P('#fOpTags', 'Oportunidades: ' + ((d.opTags || []).length ? d.opTags.map(t => ETQ[t]).join(', ') : 'as três etiquetas') + ({duas:' (2 ou mais)', todas:' (todas)'}[d.opModo] || ''));
   const vis = visaoDe(d);
-  if (vis !== 'todos') P('.painel .mostrar', {nao:'Só não vistos', sim:'Só vistos'}[vis]);
+  if (vis !== 'todos') P('.painel .mostrar', {nao:'Só não vistos', sim:'Só vistos', sem:'Só vistos sem encaminhamento', enc:'Só encaminhados', con:'Só contatados'}[vis]);
   if (favDe(d)) P('.painel .mostrar', 'Só favoritos');
   const fs = d.fontes.filter(f => FONTES.includes(f));
   if (fs.length < FONTES.length) P('#fontes', fs.length === 1 ? fs[0] : `${fs.length} de ${FONTES.length} fontes`);

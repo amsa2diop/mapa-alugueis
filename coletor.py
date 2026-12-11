@@ -3029,7 +3029,7 @@ def enviar_alertas(alugueis, vendas):
         except ValueError: continue
         ultimo = enviado.get(pid_)
         enviado[pid_] = agora_ms
-        if ultimo is None or d.get("visao") in ("sim", "fav") or d.get("soFav"):   # 1ª vez só marca a base; "só vistos/favoritos" não tem novo
+        if ultimo is None or d.get("visao") in ("sim", "fav", "enc", "con", "sem") or d.get("soFav"):   # 1ª vez só marca a base; "só vistos/favoritos" não tem novo
             continue
         perim_sel = None
         if d.get("perim") and d.get("areas"):
