@@ -428,6 +428,15 @@ body.com-amp{overflow:hidden}
 .etq.oculto{opacity:.5;text-decoration:line-through}
 .etq.ativo{background:#141414;color:#fff;box-shadow:0 0 0 2px #fff,0 3px 10px rgba(0,0,0,.4)}
 .etq.ativo i{opacity:1}
+.etq.ultimo{border-color:#8b3fd1;box-shadow:0 0 0 2px #fff,0 0 0 4px #8b3fd1,0 3px 10px rgba(0,0,0,.35)}
+.etq em{position:absolute;left:50%;top:calc(100% + 6px);transform:translateX(-50%);background:#8b3fd1;color:#fff;font:700 10px/1.2 Inter,system-ui,sans-serif;padding:2px 7px;border-radius:999px}
+.card.ultimo{border-radius:14px;box-shadow:0 0 0 2px var(--bg),0 0 0 5px #8b3fd1;padding-bottom:10px}
+.card.ultimo .info{padding:0 10px}
+.card.ultimo .info::before{content:'visto por último';align-self:flex-start;display:inline-block;background:#8b3fd1;color:#fff;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px}
+.bt-local{display:grid!important;place-items:center}
+.bt-local svg{width:18px;height:18px}
+.leaflet-bar a.bt-local{background:var(--bg)!important;color:var(--ink)!important}
+.eu-aqui{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25),0 0 0 8px rgba(26,115,232,.2)}
 :root[data-theme="dark"] .etq.aberto{background:#4a4a45;color:#b9b9b3}
 :root[data-theme="dark"] .etq.ativo{background:#2f7d55;color:#fff}
 @media (pointer:fine){.etq{font-size:13px}.clu{font-size:13.5px}}
@@ -574,7 +583,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <div class="rot-sub">Precisa ter</div>
       <div class="chips" id="fOpModo"><button data-v="qualquer">Qualquer uma</button><button data-v="duas">2 ou mais</button><button data-v="todas">Todas as escolhidas</button></div>
       <div class="nota">Para ver só as oportunidades, escolha “Oportunidades” em Mostrar (ou no botão do topo do mapa).
-        <b>Sua cara</b>: pelo menos 2 de 3: 70 m² ou mais; condomínio de R$ 300 a 700; varanda ou sacada, sala de 2 ambientes, janela ampla, área externa (garden, quintal, terraço), taco, escada/sem elevador, pé-direito alto ou prédio antigo. Vale o que está no texto ou na ficha do anúncio. Se o texto fala em janela pequena, não entra.
+        <b>Sua cara</b>: pelo menos 2 de 3: 70 m² ou mais; condomínio de R$ 300 a 700; varanda ou sacada, sala de 2 ambientes, janela ampla, área externa (garden, quintal, terraço), reformado, taco, escada/sem elevador, pé-direito alto ou prédio antigo. Vale o que está no texto ou na ficha do anúncio. Se o texto fala em janela pequena, não entra.
         <b>Preço abaixo</b>: compara o R$/m² com o de anúncios parecidos ao redor (raio de 500 m, área e condomínio parecidos; se faltar base, 1 km ou o bairro) em todo o mercado coletado. Como dentro do seu teto quase tudo já fica abaixo do mercado, a etiqueta vai para os 25% da sua lista que estão mais abaixo dos vizinhos.
         <b>Negociável</b>: no ar há 3 meses ou mais (compra) ou 45 dias ou mais (aluguel), ou já baixou o preço em 3% ou mais.</div>
     </div>
@@ -946,9 +955,22 @@ function marcar(tipo, id){
   Nuvem.marcacao(tipo, valores);
   aplicarMarcacao(id);
 }
+// visto por último (neste aparelho): fica destacado e aparece mesmo que "Mostrar" esteja em vistos, não vistos, favoritos ou oportunidades
+let ULTIMO = LS.get('ultimo_visto', null);
+const ehUltimo = x => !!ULTIMO && (x.id === ULTIMO || outrosIds(x).includes(ULTIMO));
+function marcarUltimo(x){
+  if (ULTIMO === x.id) return;
+  const antes = DADOS.anuncios.find(ehUltimo);
+  ULTIMO = x.id; LS.set('ultimo_visto', ULTIMO);
+  if (antes) pintarPino(antes.id);
+  pintarPino(x.id);
+  document.querySelectorAll('.card[data-cid]').forEach(c => c.classList.toggle('ultimo', c.dataset.cid === x.id));
+}
 // aberto = a pessoa já clicou para ver (balão do mapa, anúncio ampliado ou "Abrir"); só serve para diferenciar
 function marcarAberto(id){
-  const x = porId(id); if (!x || MEM.abertos[id] > 0) return;
+  const x = porId(id); if (!x) return;
+  marcarUltimo(x);
+  if (MEM.abertos[id] > 0) return;
   gravarVisto(x, true);
 }
 // botão Visto / Não visto: troca à mão, sem tirar o anúncio da tela
@@ -970,7 +992,7 @@ function botaoVisto(x){
 // tira um anúncio da tela sem refazer o resto (ocultar)
 function retirar(id){
   const m = marcadores.get(id);
-  if (m) { m.closePopup(); camadaPinos.removeLayer(m); marcadores.delete(id); }
+  if (m) { m.closePopup(); if (m === pinoSolto) { m.remove(); pinoSolto = null; } else camadaPinos.removeLayer(m); marcadores.delete(id); }
   visiveis = visiveis.filter(x => x.id !== id);
   const i = listaAtual.findIndex(x => x.id === id);
   if (i >= 0) { listaAtual.splice(i, 1); if (i < mostrados) mostrados--; $('#contLista').textContent = `${listaAtual.length.toLocaleString('pt-BR')} anúncios`; }
@@ -1150,7 +1172,7 @@ function filtrar(){
     (st.tipo === 'todos' || (x.tipo || 'Apartamento') === st.tipo) &&
     (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
     (!st.novo || naData(x, st.novo)) &&
-    (st.visao === 'todos' || (st.visao === 'sim') === aberto(x)) && (!st.soFav || fav(x)) && (!st.soOport || ehOport(x)) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
+    (ehUltimo(x) || (st.visao === 'todos' || (st.visao === 'sim') === aberto(x)) && (!st.soFav || fav(x)) && (!st.soOport || ehOport(x))) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
     (x.fonte !== 'Imobiliárias' || !st.agOff.includes(x.anunciante)) &&
     (st.ocultos === 'mostrar' || (st.ocultos === 'so') === oculto(x)) &&
     (!st.perim || x.lat == null || noPerimetro(x))
@@ -1588,7 +1610,7 @@ function precoGrande(x){
     : `<div class="preco"><b class="num">${brl(x.total)}</b><small${x.iptu ? '' : ' title="O anúncio não informa o IPTU"'}>${x.iptu ? 'aluguel + cond. + IPTU' : 'aluguel + cond. (IPTU não informado)'}</small>${extra}</div>`;
 }
 function card(x){
-  return `<article class="card ${oculto(x) ? 'oculto' : ''} ${aberto(x) ? 'aberto' : ''}" data-cid="${esc(x.id)}">
+  return `<article class="card ${oculto(x) ? 'oculto' : ''} ${aberto(x) ? 'aberto' : ''} ${ehUltimo(x) ? 'ultimo' : ''}" data-cid="${esc(x.id)}">
     ${carrossel(x, {semEstrela:true})}
     <div class="info">
       ${precoGrande(x)}
@@ -1643,6 +1665,42 @@ const POP_L = !TOQUE && innerWidth > 900 ? 540 : 280;
 document.documentElement.classList.toggle('pop-largo', POP_L > 280);
 const mapa = L.map('mapa', {zoomControl:false, maxZoom:20, zoomSnap:0.25, doubleClickZoom: !TOQUE}).setView([-22.935, -43.17], 13);
 L.control.zoom({position:'bottomright'}).addTo(mapa);
+// botão acima do + e −: cada toque vai para o próximo lugar: onde estou → 1ª área ligada → 2ª … → onde estou
+(function botaoLocal(){
+  let vez = -1, pedido = 0, eu = null;
+  const areas = () => ((MEM.perimetro && MEM.perimetro.features) || []).filter(f => f.geometry && !(f.properties && f.properties.ativo === false));
+  function ondeEstou(){
+    if (!navigator.geolocation) { toast('Este aparelho não informa a localização'); return; }
+    const n = ++pedido;
+    toast('Procurando onde você está…');
+    navigator.geolocation.getCurrentPosition(p => {
+      if (n !== pedido) return;   // já tocou de novo e foi para outro lugar
+      const ll = [p.coords.latitude, p.coords.longitude];
+      if (eu) eu.setLatLng(ll); else eu = L.marker(ll, {interactive:false, zIndexOffset:-600, icon:L.divIcon({className:'', iconSize:[22,22], iconAnchor:[11,11], html:'<div class="eu-aqui"></div>'})}).addTo(mapa);
+      mapa.setView(ll, 16); toast('Você está aqui');
+    }, e => {
+      if (n !== pedido) return;
+      toast(e.code === 1 ? 'A localização está bloqueada: libere nos ajustes do aparelho. Toque de novo para ir à próxima área' : 'Não consegui achar onde você está. Toque de novo para ir à próxima área');
+    }, {enableHighAccuracy:true, timeout:12000, maximumAge:60000});
+  }
+  function proximo(){
+    const as = areas();
+    vez = vez + 1 > as.length ? 0 : vez + 1;
+    if (vez === 0) return ondeEstou();
+    pedido++;
+    const f = as[vez - 1];
+    mapa.fitBounds(L.geoJSON(f).getBounds(), {paddingTopLeft:[20, POP_TOPO], paddingBottomRight:[20, 30]});
+    toast((f.properties && f.properties.nome) || 'Área ' + vez);
+  }
+  const C = L.Control.extend({options:{position:'bottomright'}, onAdd(){
+    const d = L.DomUtil.create('div', 'leaflet-bar leaflet-control'), a = L.DomUtil.create('a', 'bt-local', d);
+    a.href = '#'; a.setAttribute('role', 'button'); a.title = 'Onde estou e, a cada toque, a próxima área ligada'; a.setAttribute('aria-label', a.title);
+    a.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>';
+    L.DomEvent.disableClickPropagation(d); L.DomEvent.on(a, 'click', e => { L.DomEvent.stop(e); proximo(); });
+    return d;
+  }});
+  new C().addTo(mapa);
+})();
 // o balão nunca passa da altura do mapa nem fica embaixo dos atalhos do topo (tocar ali acionava o atalho e fechava o balão);
 // o que não couber rola dentro dele
 const POP_TOPO = 104;
@@ -1719,14 +1777,27 @@ const camadaPerim = L.featureGroup().addTo(mapa);
 const marcadores = new Map();
 
 let pinoAtivo = null;   // anúncio com o balão aberto
+let pinoSolto = null;   // pino do último visto, que fica fora dos grupos
 let reabrindo = false;   // redesenho por dados novos: o balão fecha e volta a abrir
 // reabre o balão de um anúncio sem mexer no zoom (se estiver num grupo, abre o grupo em leque)
-function reabrirPino(id){
-  const m = id && marcadores.get(id); if (!m || st.vista !== 'mapa') return;
+// (o agrupador monta os pinos aos poucos e venda/Caixa chegam depois: tenta por alguns segundos)
+let pinoQuerido = null;
+function reabrirPino(id, vezes = 24){
+  if (!id || st.vista !== 'mapa' || pinoAtivo) { pinoQuerido = null; return; }
+  if (vezes === 24) pinoQuerido = id; else if (pinoQuerido !== id) return;
+  abrirPino(id);
+  if (vezes > 1) setTimeout(() => { if (!pinoAtivo) reabrirPino(id, vezes - 1); else pinoQuerido = null; }, 400);
+  else pinoQuerido = null;
+}
+function abrirPino(id){
+  const x = DADOS.anuncios.find(y => y.id === id) || DADOS.anuncios.find(y => outrosIds(y).includes(id));
+  const m = x && marcadores.get(x.id); if (!m) return;
   if (!mapa.getBounds().pad(0.2).contains(m.getLatLng())) return;
+  if (m === pinoSolto) { m.openPopup(); return; }
+  if (!m.__parent) return;   // o agrupador ainda não incluiu este pino
   const pai = camadaPinos.getVisibleParent(m);
   if (pai === m) m.openPopup();
-  else if (pai && pai.spiderfy && pai.getChildCount() <= LEQUE_MAX) { pai.spiderfy(); setTimeout(() => m.openPopup(), 350); }
+  else if (pai && pai.spiderfy && pai.getChildCount() <= LEQUE_MAX && camadaPinos._spiderfied !== pai) { pai.spiderfy(); setTimeout(() => m.openPopup(), 350); }
 }
 function precoCurto(x){
   const v = valor(x) || 0, n = (k, c) => k.toLocaleString('pt-BR', {maximumFractionDigits:c});
@@ -1743,27 +1814,41 @@ function icone(x){
   if (aberto(x)) c.push('aberto');
   if (oculto(x)) c.push('oculto');
   if (pinoAtivo === x.id) c.push('ativo');
+  const ult = ehUltimo(x); if (ult) c.push('ultimo');
   const op = ehOport(x); if (op) c.push('op');   // oportunidade (pelas etiquetas escolhidas): bolinha vira losango
   const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
   return L.divIcon({className:'etq-wrap', iconSize:[0,0], iconAnchor:[0,0], popupAnchor:[0,-12],
-    html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}<span>${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}</div>`});
+    html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}<span>${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}${ult ? '<em>visto por último</em>' : ''}</div>`});
 }
 // as já abertas ficam por baixo das que ainda não foram vistas
-const ordemPino = x => pinoAtivo === x.id ? 2000 : aberto(x) ? -500 : 0;
+const ordemPino = x => pinoAtivo === x.id ? 2000 : ehUltimo(x) ? 1500 : aberto(x) ? -500 : 0;
 function iconeGrupo(n){
   const s = Math.round((n < 10 ? 30 : n < 100 ? 36 : 44) * (TOQUE ? 1 : 1.25));
   return L.divIcon({className:'', html:`<div class="clu num" style="width:${s}px;height:${s}px">${n}</div>`, iconSize:[s,s], iconAnchor:[s/2,s/2]});
 }
 function desenharMapa(){
+  if (pinoSolto) { pinoSolto.remove(); pinoSolto = null; }
   camadaPinos.clearLayers(); marcadores.clear();
   camadaPinos.addLayers(visiveis.filter(x => x.lat != null).map(x => {
     const m = L.marker([x.lat, x.lng], {icon: icone(x), riseOnHover:true, zIndexOffset: ordemPino(x)}).bindPopup(() => popup(x), {maxWidth:POP_L, minWidth:POP_L, autoPanPaddingTopLeft:[16, POP_TOPO], autoPanPaddingBottomRight:[16, 16]});
     m.on('popupopen', () => { pinoAtivo = x.id; LS.set('pino_aberto', x.id); marcarAberto(x.id); pintarPino(x.id); });
     m.on('popupclose', () => { if (pinoAtivo === x.id) { pinoAtivo = null; if (!reabrindo) LS.set('pino_aberto', null); } pintarPino(x.id); });
+    m.on('popupclose', () => setTimeout(soltarUltimo, 400));
     marcadores.set(x.id, m);
     return m;
   }));
+  soltarUltimo();
 }
+// o pino do último visto fica fora dos grupos, para estar sempre à vista; espera o balão e o leque fecharem
+function soltarUltimo(){
+  if (pinoAtivo || camadaPinos._spiderfied || !mapa.hasLayer(camadaPinos)) return;
+  const x = visiveis.find(ehUltimo), m = x && marcadores.get(x.id) || null;
+  if (m === pinoSolto) return;
+  if (pinoSolto) { pinoSolto.remove(); camadaPinos.addLayer(pinoSolto); }
+  if (m) { camadaPinos.removeLayer(m); m.addTo(mapa); }
+  pinoSolto = m;
+}
+camadaPinos.on('unspiderfied', () => setTimeout(soltarUltimo, 300));
 // redesenha só a etiqueta de um anúncio, sem refazer o mapa nem fechar o balão
 function pintarPino(id){
   const m = marcadores.get(id), x = porId(id); if (!m || !x) return;
@@ -1910,8 +1995,8 @@ function modoEdicao(on, so){
   $('#perimFlut').hidden = !on;
   $('#toast').classList.toggle('acima', on);   // não cobrir os botões flutuantes
   $('#avisoPerim').textContent = `Editando perímetro — ${AVISO_EDICAO}`;
-  if (on) { camadaPerim.eachLayer(l => { if (foraDaEdicao(l)) { l.setStyle({opacity:0, fillOpacity:0}); return; } l.pm.enable(OPC_EDICAO); }); mapa.removeLayer(camadaPinos); }
-  else { $('#toast').classList.remove('on'); camadaPerim.eachLayer(l => l.pm && l.pm.disable()); mapa.pm.disableDraw(); mapa.addLayer(camadaPinos); }
+  if (on) { camadaPerim.eachLayer(l => { if (foraDaEdicao(l)) { l.setStyle({opacity:0, fillOpacity:0}); return; } l.pm.enable(OPC_EDICAO); }); mapa.removeLayer(camadaPinos); if (pinoSolto) pinoSolto.remove(); }
+  else { $('#toast').classList.remove('on'); camadaPerim.eachLayer(l => l.pm && l.pm.disable()); mapa.pm.disableDraw(); mapa.addLayer(camadaPinos); if (pinoSolto) pinoSolto.addTo(mapa); }
 }
 const foraDaEdicao = l => !!editandoSo && ((l.feature && l.feature.properties) || {}).id !== editandoSo;
 function editarArea(id){
@@ -1953,6 +2038,8 @@ let listaAtual = [], mostrados = 0;
 const PASSO = 48;
 function desenharLista(){
   listaAtual = ordenar(visiveis.filter(x => st.endereco === 'todos' || (st.endereco === 'sem' ? x.lat == null : x.lat != null)));
+  const iu = listaAtual.findIndex(ehUltimo);
+  if (iu > 0) listaAtual.unshift(listaAtual.splice(iu, 1)[0]);   // o último visto vem primeiro
   mostrados = 0;
   $('#grade').innerHTML = '';
   const nSem = visiveis.filter(x => x.lat == null).length;
@@ -1977,8 +2064,10 @@ const obs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting))
 let visiveis = [];
 function redesenhar(){
   visiveis = filtrar();
-  mapa.closePopup();
+  const pino = pinoAtivo || pinoQuerido;   // o balão aberto volta a abrir depois do redesenho
+  reabrindo = true; mapa.closePopup(); pinoAtivo = null;
   desenharMapa();
+  reabrindo = false; if (pino) { pinoQuerido = null; reabrirPino(pino); }
   if (st.vista === 'lista') { const y = $('#vistaLista').scrollTop; desenharLista(); while (mostrados < listaAtual.length && $('#vistaLista').scrollHeight - 800 < y) maisLista(); $('#vistaLista').scrollTop = y; }
   pintarStatus(); pintarMostrar(); pintarAtalhos(); desenharRuas(); pintarPresets();
   guardarFiltros();
@@ -2428,7 +2517,8 @@ function verNoMapa(x){
   setTimeout(() => {
     const m = marcadores.get(x.id);
     if (!m) { mapa.setView([x.lat, x.lng], 17); toast('Este anúncio está fora dos filtros do mapa'); return; }
-    camadaPinos.zoomToShowLayer(m, () => {
+    const mostrar = f => m === pinoSolto || !m.__parent ? (mapa.setView(m.getLatLng(), Math.max(16, mapa.getZoom()), {animate:false}), f()) : camadaPinos.zoomToShowLayer(m, f);
+    mostrar(() => {
       if (mapa.getZoom() < 16) mapa.setView(m.getLatLng(), 16, {animate:false});
       m.openPopup();
     });
@@ -2929,12 +3019,10 @@ async function carregarDados(){
     const d = await r.json();
     pintarOffline(guardado ? d.gerado : null);
     if (d.gerado !== DADOS.gerado && !(guardado && DADOS.gerado > d.gerado)) {
-      const pino = pinoAtivo; reabrindo = true;
       DADOS = d;
       if (VENDA_L) DADOS.anuncios = DADOS.anuncios.concat(VENDA_L);
       if (CAIXA_L) DADOS.anuncios = DADOS.anuncios.concat(CAIXA_L);
       desenharFontes(); desenharAreas(); redesenhar(); avisoBancarios();
-      reabrindo = false; if (pino) reabrirPino(pino);
     }
     if (st.neg !== 'aluguel') carregarVenda();
     carregarCaixa();
@@ -2989,7 +3077,7 @@ async function iniciar(){
   else if (camadaPerim.getLayers().length) mapa.fitBounds(camadaPerim.getBounds(), {padding:[30,30]});
   mapa.on('moveend', () => { if (st.vista === 'mapa' && mapa.getSize().x) { const c = mapa.getCenter(); LS.set('vista_mapa', {c:[+c.lat.toFixed(5), +c.lng.toFixed(5)], z: mapa.getZoom(), t: Date.now()}); } });
   const pa = LS.get('pino_aberto', null);
-  if (pa) { if (st.neg !== 'aluguel') await carregarVenda(); await carregarCaixa(); setTimeout(() => reabrirPino(pa), 300); }
+  if (pa) { pinoQuerido = pa; if (st.neg !== 'aluguel') await carregarVenda(); await carregarCaixa(); setTimeout(() => reabrirPino(pa), 300); }
   Nuvem.iniciar();
   setTimeout(() => prepararOffline().catch(() => {}), 6000);
   setInterval(carregarDados, 10 * 60 * 1000);

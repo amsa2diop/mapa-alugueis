@@ -263,6 +263,7 @@ def preencher_contatos(*listas):
 # Uma lista só: a página recebe pronto em "pal" (antes a regra ficava copiada na página e só via o começo da descrição).
 PALAVRAS = [   # (rótulo, expressão no texto sem acento)
     ("taco", r"\btacos?\b"),
+    ("reformado", r"\b(?:reformad|modernizad|repaginad)[oa]s?\b|\bretrofit"),
     ("janela ampla", r"\bjanel(?:ao|oes)\b|\bjanelas? (?:(?:bem|muito|super) )?(?:ampl|grand|enorm|panoramic|generos|larg)\w*"
                      r"|\b(?:ampl|grand|enorm|generos)\w+ janelas?\b|\bjanelas? (?:do )?(?:chao|piso) ao teto|\bporta[- ]janela|\bportas?[- ]balcao"
                      r"|\b(?:parede|pele) de vidro|\bbay window"),
@@ -277,6 +278,10 @@ PALAVRAS = [   # (rótulo, expressão no texto sem acento)
 ]
 PALAVRAS = [(r, re.compile(x)) for r, x in PALAVRAS]
 _NAO_TEM = re.compile(r"\b(?:sem|nao (?:tem|possui|ha|conta com))\s+(?:(?:a|o|uma?)\s+)?(?:varand\w*|sacada|quintal|terraco|area externa|janel\w+)")
+# reforma que não é do apartamento (portaria, fachada…) ou que ainda falta fazer
+_NAO_REFORMA = re.compile(r"\b(?:portarias?|fachadas?|predio|edificio|condominio|elevador(?:es)?|hall|entrada|piscina|academia|playground|salao de festas|areas? comu(?:m|ns))"
+                          r"(?: \w+){0,2} (?:reformad|modernizad|repaginad|retrofit)\w*"
+                          r"|\b(?:nao|precisa|precisando|necessita|para|pra|a|deve|pode|podendo)(?: de)? (?:foi |esta |e |ser |sendo )?(?:reformad|modernizad|repaginad)\w*")
 _JANELA_PEQUENA = re.compile(r"\bjanel(?:a|as|inha|inhas) (?:muito |bem )?pequen(?:in)?[ao]s?\b|\bjanelinhas?\b|\bpequenas? janelas?\b")
 # características marcadas no cadastro do anúncio (VivaReal e QuintoAndar), que valem mesmo sem texto
 SINAIS = {"BALCONY": "varanda", "GOURMET_BALCONY": "varanda", "BARBECUE_BALCONY": "varanda", "LARGE_WINDOW": "janela ampla",
@@ -292,7 +297,7 @@ def marcar_palavras(lista):
     for v in lista:
         txt = re.sub(r"\s+", " ", sem_acento((v.get("titulo") or "") + " . " + (v.get("descricao") or "")).lower())
         v["jp"] = bool(_JANELA_PEQUENA.search(txt))
-        txt = _NAO_TEM.sub(" ", txt)
+        txt = _NAO_REFORMA.sub(" ", _NAO_TEM.sub(" ", txt))
         s = set(v.get("sinais") or ())
         v["pal"] = [r for r, x in PALAVRAS if r in s or x.search(txt)]
 
