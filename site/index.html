@@ -2274,6 +2274,10 @@ const SITES_MANUAIS = [
     {nome:'Hashtags · Ingá e São Domingos', largo:true, nota:'Posts mais recentes com a hashtag.', links:['apartamentoinga', 'imoveisinga', 'apartamentosaodomingos', 'imoveisniteroi', 'apartamentoniteroi'].map(h => ['#' + h, 'https://www.instagram.com/explore/tags/' + h + '/'])},
     {nome:'Perfis das imobiliárias', largo:true, nota:'Toque no nome para abrir o perfil.', links:[['RJC','rjcimobiliaria'], ['Família Bacellar','bacellarfamilia'], ['Julio Bogoricin','juliobogoricinimoveisrj'], ['Solange Azevedo','solangeazevedoimoveis'], ['Walker','walker_imobiliaria'], ['Melhores Imóveis no Rio','melhoresimoveisnorio'], ['Nova Época','novaepocaimoveis'], ['Lopes Nova Tijuca','lopesnovatijuca'], ['Privilégio','privilegioimoveis'], ['Okre','okreimoveis'], ['Diluane','diluanenegociosimobiliarios'], ['Aliança Viva','aliancavivaimoveis'], ['Self Spin (Niterói)','self.spin'], ['Lessa (Niterói)','lessa_imoveis'], ['Paiva (Niterói)','paivasolucoesimobiliarias']].map(([n, h]) => [n, 'https://www.instagram.com/' + h + '/'])},
   ]},
+  {titulo:'Grupos de Facebook', nota:'Os grupos em que você entrou. O Facebook só mostra grupo para quem entra com a conta, então o site não consegue ler os posts nem contar os novos. Em vez disso, o link ganha o aviso “olhar” quando faz mais de um dia que você não abre. Para ser avisada de cada post, ligue no app do Facebook: grupo → Notificações → Todas as publicações.', itens:[
+    {nome:'Niterói', largo:true, diario:true, nota:'Compra, venda e aluguel.', links:[['Compra, venda, aluguel e permuta · Niterói', 'https://www.facebook.com/groups/1831593036985177/?sorting_setting=CHRONOLOGICAL'], ['Imóveis em Niterói', 'https://www.facebook.com/groups/809598049083160/?sorting_setting=CHRONOLOGICAL'], ['Aluguel e venda · Niterói', 'https://www.facebook.com/groups/967832216603467/?sorting_setting=CHRONOLOGICAL'], ['Niterói e adjacências', 'https://www.facebook.com/groups/229833497640803/?sorting_setting=CHRONOLOGICAL']]},
+    {nome:'Rio', largo:true, diario:true, nota:'Tijuca, Grajaú, Maracanã e Zona Sul.', links:[['Tijuca, Grajaú, Maracanã e Zona Sul', 'https://www.facebook.com/groups/143774902887622/?sorting_setting=CHRONOLOGICAL'], ['Aluguel · RJ Zona Sul', 'https://www.facebook.com/groups/384732745031306/?sorting_setting=CHRONOLOGICAL']]},
+  ]},
 ];
 // última consulta de cada link: guardada na memória compartilhada (vale em todos os aparelhos do mesmo login)
 const slugSite = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
@@ -2300,6 +2304,10 @@ function pintarVisitas(){
     em.textContent = v.txt; em.className = v.cls;
     const b = a.querySelector('b.novos'), lst = NOVOS_LINK && a.dataset.r && NOVOS_LINK[a.dataset.r];
     const n = lst && t ? lst.filter(p => p[1] > t).length : 0;
+    if (a.dataset.d) {   // grupos que o site não lê: lembrete quando faz mais de um dia sem abrir
+      const olhar = !t || Date.now() - t > 864e5;
+      b.hidden = !olhar; b.textContent = olhar ? 'olhar' : ''; b.title = olhar ? 'Mais de um dia sem abrir este grupo' : ''; return;
+    }
     b.hidden = !n; b.textContent = n ? '+' + n : '';
     b.title = n ? `${n} anúncio${n > 1 ? 's' : ''} que a coleta viu depois da sua última visita a este link` : '';
   });
@@ -2310,7 +2318,7 @@ const favSite = nome => !!(MEM.sitesFav && MEM.sitesFav[slugSite(nome)] && MEM.s
 function cartaoSite(s){
   const f = favSite(s.nome);
   return `<div class="site-item${s.largo ? ' largo' : ''}"><div class="site-topo"><b>${esc(s.nome)}</b><button type="button" class="est${f ? ' on' : ''}" data-estrela="${slugSite(s.nome)}" aria-label="${f ? 'Tirar dos favoritos' : 'Favoritar'}" title="${f ? 'Tirar dos favoritos' : 'Favoritar este site'}">${f ? '★' : '☆'}</button></div><small>${esc(s.nota)}</small><div class="site-links">` +
-    s.links.map(([t, u, r]) => `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener" data-k="${chaveVisita(s.nome, t)}"${r ? ` data-r="${r}"` : ''}><span>${esc(t)} ↗<b class="novos" hidden></b></span><em></em></a>`).join('') + '</div></div>';
+    s.links.map(([t, u, r]) => `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener" data-k="${chaveVisita(s.nome, t)}"${r ? ` data-r="${r}"` : ''}${s.diario ? ' data-d="1"' : ''}><span>${esc(t)} ↗<b class="novos" hidden></b></span><em></em></a>`).join('') + '</div></div>';
 }
 function desenharSites(refazer){
   const el = $('#vistaSites');
