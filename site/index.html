@@ -311,6 +311,8 @@ body.com-amp{overflow:hidden}
 .local{font-size:13px;color:var(--ink)}
 .tambem{font-size:12px;color:var(--ink2)}
 .tambem a{color:var(--ink);text-underline-offset:2px}
+.diverge{font-size:12px;margin-top:4px;padding:5px 7px;border-radius:6px;background:#fff4d6;color:#5a4300;border:1px solid #f0d58a}
+.diverge ul{margin:3px 0 0;padding-left:16px}.diverge a{color:inherit}
 .selos{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
 .selo{font-size:11px;font-weight:500;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--ink2)}
 .selo.novo{border-color:var(--ok);color:var(--ok)}
@@ -542,6 +544,11 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="grupo">
       <h3>Imóveis para</h3>
       <div class="chips" id="fNeg"><button data-v="aluguel">Alugar</button><button data-v="venda">Comprar</button><button data-v="ambos">Os dois</button></div>
+      <div class="so-venda sub-ruas">
+        <div class="rot-sub">Só estas ruas <small>separe por vírgula; vale para a venda</small></div>
+        <input type="search" id="fRuas" placeholder="ex.: Hernani Melo, Manoel Continentino" autocomplete="off" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--borda,#ccc);border-radius:8px;background:var(--fundo,#fff);color:inherit;font:inherit">
+        <div class="chips" id="fRuasChips"></div>
+      </div>
       <div class="so-venda sub-cx">
         <div class="rot-sub">Imóveis da Caixa <small>retomados pelo banco, vendidos com desconto (etiqueta azul no mapa)</small></div>
         <div class="chips" id="fCx"><button data-v="junto">Junto com os outros</button><button data-v="so">Só da Caixa</button><button data-v="sem">Ocultar</button></div>
@@ -1181,6 +1188,59 @@ function casaBusca(x){
   if (consulta.length) carregarTextos();
   clearTimeout(tb); tb = setTimeout(redesenhar, 180);
 }); }
+// filtro de ruas (venda): cada trecho separado por vírgula é uma rua; todas as palavras dele precisam estar no endereço.
+// Letra dobrada conta como uma (Mello = Melo) e "de", "da", "rua", "travessa"… não contam.
+const RUA_VAZIAS = new Set(['de','da','do','das','dos','e','r','rua','av','avenida','tv','trav','travessa','estrada','praca','pca','al','alameda']);
+const normRua = s => normBusca(s).replace(/([a-z])\1+/g, '$1');
+const termosRua = () => (st.ruas || '').split(/[,;]+/).map(t => normRua(t).split(' ').filter(p => p && !RUA_VAZIAS.has(p))).filter(t => t.length);
+let cacheRuas = {k: null, t: []};
+function casaRuas(x){
+  if (x.neg !== 'venda' && x.fonte !== 'Caixa') return true;
+  if (cacheRuas.k !== st.ruas) cacheRuas = {k: st.ruas, t: termosRua()};
+  if (!cacheRuas.t.length) return true;
+  const e = ' ' + normRua([x.endereco, x.titulo].join(' ')) + ' ';
+  return cacheRuas.t.some(t => t.every(p => e.includes(' ' + p + ' ') || (p.length > 3 && e.includes(' ' + p))));
+}
+function pintarRuas(){
+  const i = $('#fRuas'); if (i && document.activeElement !== i) i.value = st.ruas || '';
+  const c = $('#fRuasChips'); if (!c) return;
+  const t = (st.ruas || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean);
+  c.innerHTML = t.map((r, k) => `<button data-k="${k}" title="Tirar esta rua">${esc(r)} ✕</button>`).join('');
+}
+// mesmo preço, a menos de ~150 m e mesmos quartos, mas área ou condomínio diferentes: provavelmente o mesmo imóvel com cadastro divergente
+let cacheParec = {k: null, m: new Map()};
+function idxPreco(){
+  const k = DADOS.gerado + ':' + DADOS.anuncios.length;
+  if (cacheParec.k === k) return cacheParec.m;
+  const m = new Map();
+  for (const y of DADOS.anuncios) if (y.neg === 'venda' && y.preco && y.lat != null) {
+    const p = Math.round(y.preco); if (!m.has(p)) m.set(p, []); m.get(p).push(y);
+  }
+  cacheParec = {k, m}; return m;
+}
+const pertoM = (a, b) => { const dy = (a.lat - b.lat) * 111320, dx = (a.lng - b.lng) * 111320 * Math.cos(a.lat * Math.PI / 180); return Math.hypot(dx, dy); };
+function diverge(x){
+  if (x.neg !== 'venda' || !x.preco) return '';
+  const urls = new Set([x.url, ...(x.tambem || []).map(t => t.url)]);
+  const outros = (x.tambem || []).filter(t => t.area || t.cond).map(t => ({fonte: t.fonte, quem: t.quem, url: t.url, area: t.area, cond: t.cond}));
+  if (x.lat != null && !x.aprox) for (const y of idxPreco().get(Math.round(x.preco)) || []) {
+    if (y.id === x.id || urls.has(y.url) || y.aprox || pertoM(x, y) > 80) continue;
+    if (y.fonte === x.fonte && y.anunciante === x.anunciante) continue;          // mesma imobiliária no mesmo site: outra unidade
+    if (x.quartos && y.quartos && x.quartos !== y.quartos) continue;
+    const ra = ruaDe(x).nome, rb = ruaDe(y).nome;
+    if (!ra || !rb || ra !== rb) continue;                                        // só com a mesma rua nos dois
+    // diferença de cadastro, não outro apartamento: área até 35% e condomínio até 30% de diferença
+    if (x.area && y.area && Math.abs(x.area - y.area) / Math.max(x.area, y.area) > 0.35) continue;
+    if (x.condominio > 0 && y.condominio > 0 && Math.abs(x.condominio - y.condominio) / Math.max(x.condominio, y.condominio) > 0.3) continue;
+    outros.push({fonte: y.fonte, quem: y.anunciante, url: y.url, area: y.area, cond: y.condominio, id: y.id});
+  }
+  const difA = o => o.area && x.area && Math.abs(o.area - x.area) > 1, difC = o => o.cond && x.condominio && Math.abs(o.cond - x.condominio) > 1;
+  const dif = outros.filter(o => difA(o) || difC(o));
+  if (!dif.length) return '';
+  const fmt = (a, c) => [a ? Math.round(a) + ' m²' : 'área ?', c ? 'cond. ' + brl(c) : 'cond. ?'].join(' · ');
+  const li = dif.slice(0, 6).map(o => `<li><a href="${esc(o.url)}" target="_blank" rel="noopener" data-a="abrir" data-id="${esc(x.id)}">${esc(o.fonte + (o.quem ? ' (' + (o.quem.length > 24 ? o.quem.slice(0, 23) + '…' : o.quem) + ')' : ''))}</a>: ${esc(fmt(o.area, o.cond))}${o.area && x.preco ? ' · ' + brl(x.preco / o.area) + '/m²' : ''}</li>`).join('');
+  return `<div class="diverge"><b>⚠ Talvez o mesmo imóvel, com dados diferentes</b> — mesmo preço e mesma rua, a menos de 80 m (pode ser outra unidade do prédio):<ul><li>Este (${esc(x.fonte)}): ${esc(fmt(x.area, x.condominio))}${x.area ? ' · ' + brl(x.preco / x.area) + '/m²' : ''}</li>${li}</ul></div>`;
+}
 const cxSfi = x => /leil/i.test(x.modalidade || '');
 // Caixa: só com Comprar ou Os dois; leilão SFI só se marcado
 const cxVdo = x => /^venda direta/i.test(x.modalidade || '');
@@ -1232,6 +1292,7 @@ function filtrar(){
   return DADOS.anuncios.filter(x =>
     !ruaOculta(x, regras) &&
     casaBusca(x) &&
+    casaRuas(x) &&
     (x.fonte === 'Caixa' ? cxOk(x) : st.fontes.includes(x.fonte) && (st.neg === 'ambos' || (x.neg || 'aluguel') === st.neg)) &&
     (st.cx !== 'so' || st.neg === 'aluguel' || x.fonte === 'Caixa') &&
     (x.neg === 'venda' ? naFaixa('preco', x.preco) && naFaixa('condominio', x.condominio || 0)
@@ -1618,7 +1679,7 @@ async function abrirAmpliado(x){
         <div class="local">${local}${x.aprox ? ' <span class="meta">(local aproximado)</span>' : ''}${linkRua(x)}</div>
         <div class="meta">${quandoTxt(x)}${x.anunciante ? ' · ' + esc(x.anunciante) : ''}</div>
         ${contato(x)}
-        ${tambem(x)}
+        ${tambem(x)}${diverge(x)}
         <div class="selos">${selos(x)}</div>
       </div>
       <div class="col dir"><h4>Descrição</h4><div class="caixa-desc"><div class="desc amp-desc">${txt ? esc(txt) + (x.desc_mais ? '…' : '') : '<span class="meta">O anúncio não tem descrição.</span>'}</div></div></div>
@@ -1693,7 +1754,7 @@ function card(x){
       <div class="meta">${quandoTxt(x)}${x.anunciante ? ' · ' + esc(x.anunciante) : ''}</div>
       ${contato(x)}
       ${descricao(x)}
-      ${tambem(x)}
+      ${tambem(x)}${diverge(x)}
       <div class="selos">${selos(x)}</div>
       ${barra(x)}
     </div>
@@ -1723,7 +1784,7 @@ function popup(x){
       </div></div>
       ${caixaInfo(x, true)}
       ${descricao(x)}
-      ${tambem(x)}
+      ${tambem(x)}${diverge(x)}
       <div class="selos">${selos(x)}</div>
       ${barra(x, true)}
     </div>
@@ -3073,6 +3134,11 @@ function carregarCaixa(){
 $('#fSemArea').checked = st.semArea !== false;
 $('#fSemArea').addEventListener('change', e => { st.semArea = e.target.checked; redesenhar(); });
 REPINTA.push(() => { $('#fSemArea').checked = st.semArea !== false; });
+{ let tr; $('#fRuas').addEventListener('input', e => { st.ruas = e.target.value; clearTimeout(tr); tr = setTimeout(() => { pintarRuas(); redesenhar(); }, 250); }); }
+$('#fRuasChips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  const t = (st.ruas || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean); t.splice(+b.dataset.k, 1);
+  st.ruas = t.join(', '); pintarRuas(); redesenhar(); });
+pintarRuas(); REPINTA.push(pintarRuas);
 $('#fCxVdo').checked = !!st.cxVdo;
 $('#fCxVdo').addEventListener('change', e => { st.cxVdo = e.target.checked; redesenhar(); });
 REPINTA.push(() => { $('#fCxVdo').checked = !!st.cxVdo; });

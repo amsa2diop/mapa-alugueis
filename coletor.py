@@ -2331,6 +2331,9 @@ def _absorver(dono, v):
         if v.get("em_breve"): e["breve"] = 1
         for k in ("zap", "tel"):              # o contato de cada cópia vai junto do link dela
             if v.get(k) and v.get(k) != dono.get(k): e[k] = v[k]
+        # área e condomínio de cada cópia: o site avisa quando os anúncios do mesmo imóvel divergem
+        if v.get("area"): e["area"] = round(v["area"], 1)
+        if v.get("condominio") and v["condominio"] > 0: e["cond"] = round(v["condominio"])
         links.append(e)
     # a marcação (favorito, oculto, visto) feita em qualquer um dos anúncios vale para o conjunto
     dono["iguais"] = sorted(set(dono.get("iguais") or []) | {v["id"]} | set(v.get("antes") or []))
