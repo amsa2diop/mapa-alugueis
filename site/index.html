@@ -425,6 +425,10 @@ body.com-amp{overflow:hidden}
 .etq.novo{border-color:var(--ok)}
 .etq.breve{border-style:dashed;border-color:#b54708}
 .etq.fav{border-style:solid;border-color:var(--star)}
+.etq.mini{padding:3px;gap:0}
+.etq.mini>span:not(.est):not(.fez),.etq.mini small,.etq.mini em{display:none}
+.etq.mini:hover>span:not(.est):not(.fez){display:inline}
+.pop-abaixo .leaflet-popup-tip-container{display:none}
 .etq.aberto{background:#cbcbc5;color:#5b5b55;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
 .etq.aberto i{opacity:.55}
 .etq.oculto{opacity:.5;text-decoration:line-through}
@@ -533,7 +537,8 @@ dialog p{font-size:13px;color:var(--ink2)}
   <aside class="painel" id="painel">
     <div class="grupo" id="grupoBusca">
       <h3>Buscar</h3>
-      <input type="search" id="busca" placeholder="rua, bairro, palavra da descrição…" autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--borda,#ccc);border-radius:8px;background:var(--fundo,#fff);color:inherit;font:inherit">
+      <input type="search" id="busca" placeholder="rua, bairro ou palavra · vírgula = um ou outro" autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--borda,#ccc);border-radius:8px;background:var(--fundo,#fff);color:inherit;font:inherit">
+      <div class="chips" id="buscaChips" style="margin-top:6px"></div>
     </div>
     <div class="grupo" id="grupoPresets">
       <h3>Meus filtros salvos</h3>
@@ -544,11 +549,6 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="grupo">
       <h3>Imóveis para</h3>
       <div class="chips" id="fNeg"><button data-v="aluguel">Alugar</button><button data-v="venda">Comprar</button><button data-v="ambos">Os dois</button></div>
-      <div class="so-venda sub-ruas">
-        <div class="rot-sub">Só estas ruas <small>separe por vírgula; vale para a venda</small></div>
-        <input type="search" id="fRuas" placeholder="ex.: Hernani Melo, Manoel Continentino" autocomplete="off" style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid var(--borda,#ccc);border-radius:8px;background:var(--fundo,#fff);color:inherit;font:inherit">
-        <div class="chips" id="fRuasChips"></div>
-      </div>
       <div class="so-venda sub-cx">
         <div class="rot-sub">Imóveis da Caixa <small>retomados pelo banco, vendidos com desconto (etiqueta azul no mapa)</small></div>
         <div class="chips" id="fCx"><button data-v="junto">Junto com os outros</button><button data-v="so">Só da Caixa</button><button data-v="sem">Ocultar</button></div>
@@ -580,7 +580,8 @@ dialog p{font-size:13px;color:var(--ink2)}
     </div>
     <div class="grupo">
       <h3>Quartos</h3>
-      <div class="chips" id="fQuartos"><button data-v="0">Todos</button><button data-v="1">1+</button><button data-v="2">2+</button><button data-v="3">3+</button></div>
+      <div class="chips" id="fQuartos"><button data-v="0">Todos</button><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4+</button></div>
+      <div class="rot-sub" style="margin-top:4px"><small>Toque em mais de um para juntar (ex.: 2 e 3).</small></div>
     </div>
     <div class="grupo">
       <h3>Banheiros</h3>
@@ -1170,43 +1171,47 @@ const regrasRua = () => entradasRua().filter(r => r.v).map(regraRua);
 const casaRua = (a, r) => a.nome === r.nome && (!r.c || a.cidade === r.c) && (!r.tipo || !a.tipo || a.tipo === r.tipo);
 function ruaOculta(x, regras){ if (!x.endereco || !regras.length) return false; const a = ruaDe(x); return regras.some(r => casaRua(a, r)); }
 
-// busca: sem acento, sem maiúsculas, sem pontuação; todas as palavras precisam aparecer (endereço, bairro, título e descrição inteira)
+// busca (uma só): sem acento, sem maiúsculas, sem pontuação; letra dobrada conta como uma (Mello = Melo).
+// Vírgula separa alternativas ("Hernani Melo, Conde de Bonfim" = uma OU outra); dentro de cada uma, todas as palavras
+// precisam aparecer (endereço, bairro, título, anunciante e descrição inteira). "rua", "de", "da"… não contam.
 const normBusca = s => semAcento(s).replace(/[^a-z0-9]+/g, ' ').trim();
-let consulta = [], TEXTOS = null, textosCarregando = false;
+const normB = s => normBusca(s).replace(/([a-z])\1+/g, '$1');
+const BUSCA_VAZIAS = new Set(['de','da','do','das','dos','e','r','rua','av','avenida','tv','trav','travessa','pca','al','alameda']);
+let consulta = [], TEXTOS = null, textosCarregando = false;   // consulta: [[palavras], …] (uma OU outra)
 function carregarTextos(){
   if (TEXTOS || textosCarregando) return;
   textosCarregando = true;
   fetch('busca.json', {cache:'no-cache'}).then(r => r.ok ? r.json() : {}).then(j => { TEXTOS = j; redesenhar(); }).catch(() => { TEXTOS = {}; textosCarregando = false; });
 }
+function lerBusca(){
+  consulta = (st.busca || '').split(/[,;]+/).map(t => normB(t).split(' ').filter(p => p && !BUSCA_VAZIAS.has(p))).filter(g => g.length);
+  if (consulta.length) carregarTextos();
+}
+function textoBusca(x){
+  if (x._tb && x._tbT === !!TEXTOS) return x._tb;
+  x._tbT = !!TEXTOS;
+  return x._tb = ' ' + normB([x.endereco, x.bairro, x.cidade, x.titulo, x.desc, x.anunciante].join(' ') + ' ' + ((TEXTOS && TEXTOS[x.id]) || '')) + ' ';
+}
 function casaBusca(x){
   if (!consulta.length) return true;
-  const t = ' ' + normBusca([x.endereco, x.bairro, x.cidade, x.titulo, x.desc, x.anunciante].join(' ')) + ' ' + ((TEXTOS && TEXTOS[x.id]) || '') + ' ';
-  return consulta.every(p => t.includes(p));
+  const t = textoBusca(x);
+  return consulta.some(g => g.every(p => t.includes(' ' + p)));
 }
+function pintarBusca(){
+  const i = $('#busca'); if (i && document.activeElement !== i) i.value = st.busca || '';
+  const t = (st.busca || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean);
+  $('#buscaChips').innerHTML = t.length > 1 ? t.map((r, k) => `<button data-k="${k}" title="Tirar da busca">${esc(r)} ✕</button>`).join('') : '';
+}
+if (st.ruas && !st.busca) st.busca = st.ruas;   // o antigo "Só estas ruas" virou a busca
+delete st.ruas;
+lerBusca();
 { let tb; $('#busca').addEventListener('input', e => {
-  consulta = normBusca(e.target.value).split(' ').filter(Boolean);
-  if (consulta.length) carregarTextos();
-  clearTimeout(tb); tb = setTimeout(redesenhar, 180);
+  st.busca = e.target.value; lerBusca();
+  clearTimeout(tb); tb = setTimeout(() => { pintarBusca(); redesenhar(); }, 220);
 }); }
-// filtro de ruas (venda): cada trecho separado por vírgula é uma rua; todas as palavras dele precisam estar no endereço.
-// Letra dobrada conta como uma (Mello = Melo) e "de", "da", "rua", "travessa"… não contam.
-const RUA_VAZIAS = new Set(['de','da','do','das','dos','e','r','rua','av','avenida','tv','trav','travessa','estrada','praca','pca','al','alameda']);
-const normRua = s => normBusca(s).replace(/([a-z])\1+/g, '$1');
-const termosRua = () => (st.ruas || '').split(/[,;]+/).map(t => normRua(t).split(' ').filter(p => p && !RUA_VAZIAS.has(p))).filter(t => t.length);
-let cacheRuas = {k: null, t: []};
-function casaRuas(x){
-  if (x.neg !== 'venda' && x.fonte !== 'Caixa') return true;
-  if (cacheRuas.k !== st.ruas) cacheRuas = {k: st.ruas, t: termosRua()};
-  if (!cacheRuas.t.length) return true;
-  const e = ' ' + normRua([x.endereco, x.titulo].join(' ')) + ' ';
-  return cacheRuas.t.some(t => t.every(p => e.includes(' ' + p + ' ') || (p.length > 3 && e.includes(' ' + p))));
-}
-function pintarRuas(){
-  const i = $('#fRuas'); if (i && document.activeElement !== i) i.value = st.ruas || '';
-  const c = $('#fRuasChips'); if (!c) return;
-  const t = (st.ruas || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean);
-  c.innerHTML = t.map((r, k) => `<button data-k="${k}" title="Tirar esta rua">${esc(r)} ✕</button>`).join('');
-}
+$('#buscaChips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  const t = (st.busca || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean); t.splice(+b.dataset.k, 1);
+  st.busca = t.join(', '); lerBusca(); pintarBusca(); redesenhar(); });
 // mesmo preço, a menos de ~150 m e mesmos quartos, mas área ou condomínio diferentes: provavelmente o mesmo imóvel com cadastro divergente
 let cacheParec = {k: null, m: new Map()};
 function idxPreco(){
@@ -1241,6 +1246,12 @@ function diverge(x){
   const li = dif.slice(0, 6).map(o => `<li><a href="${esc(o.url)}" target="_blank" rel="noopener" data-a="abrir" data-id="${esc(x.id)}">${esc(o.fonte + (o.quem ? ' (' + (o.quem.length > 24 ? o.quem.slice(0, 23) + '…' : o.quem) + ')' : ''))}</a>: ${esc(fmt(o.area, o.cond))}${o.area && x.preco ? ' · ' + brl(x.preco / o.area) + '/m²' : ''}</li>`).join('');
   return `<div class="diverge"><b>⚠ Talvez o mesmo imóvel, com dados diferentes</b> — mesmo preço e mesma rua, a menos de 80 m (pode ser outra unidade do prédio):<ul><li>Este (${esc(x.fonte)}): ${esc(fmt(x.area, x.condominio))}${x.area ? ' · ' + brl(x.preco / x.area) + '/m²' : ''}</li>${li}</ul></div>`;
 }
+// quartos escolhidos um a um (4 = 4 ou mais); filtros antigos guardavam só o mínimo ("2+")
+const qxDe = n => n ? [1, 2, 3, 4].filter(k => k >= n) : [];
+const qxDo = d => Array.isArray(d.qx) ? d.qx : qxDe(d.quartos);
+const passaQuartos = (qx, q) => !qx || !qx.length || !q || qx.includes(Math.min(q, 4));
+st.qx = qxDo(st); st.quartos = 0;
+const textoQuartos = qx => { const n = qx.map(k => k === 4 ? '4+' : String(k)); return (n.length > 1 ? n.slice(0, -1).join(', ') + ' ou ' + n[n.length - 1] : n[0]) + (qx.length === 1 && qx[0] === 1 ? ' quarto' : ' quartos'); };
 const cxSfi = x => /leil/i.test(x.modalidade || '');
 // Caixa: só com Comprar ou Os dois; leilão SFI só se marcado
 const cxVdo = x => /^venda direta/i.test(x.modalidade || '');
@@ -1292,7 +1303,6 @@ function filtrar(){
   return DADOS.anuncios.filter(x =>
     !ruaOculta(x, regras) &&
     casaBusca(x) &&
-    casaRuas(x) &&
     (x.fonte === 'Caixa' ? cxOk(x) : st.fontes.includes(x.fonte) && (st.neg === 'ambos' || (x.neg || 'aluguel') === st.neg)) &&
     (st.cx !== 'so' || st.neg === 'aluguel' || x.fonte === 'Caixa') &&
     (x.neg === 'venda' ? naFaixa('preco', x.preco) && naFaixa('condominio', x.condominio || 0)
@@ -1301,7 +1311,7 @@ function filtrar(){
     (!st.vagas || (x.vagas || 0) >= st.vagas) &&
     (x.area ? naFaixa('area', x.area) : st.semArea !== false) &&   // sem metragem informada: aparece, a não ser que a pessoa desmarque
     (st.tipo === 'todos' || (x.tipo || 'Apartamento') === st.tipo) &&
-    (!st.quartos || !x.quartos || x.quartos >= st.quartos) &&   // sem quartos informados: fica
+    passaQuartos(st.qx, x.quartos) &&   // sem quartos informados: fica
     (!st.novo || naData(x, st.novo)) &&
     (ehUltimo(x) || passaVisao(x) && (!st.soFav || fav(x)) && (!st.soOport || ehOport(x))) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
     (x.fonte !== 'Imobiliárias' || !st.agOff.includes(x.anunciante)) &&
@@ -1899,7 +1909,8 @@ mapa.on('zoomend', nomesMetro); nomesMetro();
 // agrupamento do Leaflet.markercluster: agrupa o que está próximo em qualquer zoom;
 // no zoom máximo, pinos no mesmo endereço se abrem em leque ao clicar
 // raio do agrupamento por zoom: longe continua 58 px; de perto encolhe até 15 px (≈ 2 zooms a menos para desagregar)
-const raioGrupo = z => z <= 11 ? 58 : z <= 12 ? 36 : z <= 13 ? 22 : 15;   // desagrupa um zoom antes
+// (o raio não pode ser bem menor que a bolinha do grupo, senão uma bolinha cobre a outra)
+const raioGrupo = z => z <= 11 ? 58 : z <= 12 ? 44 : z <= 17 ? 38 : 30;
 const camadaPinos = L.markerClusterGroup({maxClusterRadius:raioGrupo, showCoverageOnHover:false, spiderfyOnMaxZoom:true,
   spiderfyDistanceMultiplier:2.6, zoomToBoundsOnClick:false, chunkedLoading:true,
   iconCreateFunction: c => iconeGrupo(c.getChildCount())}).addTo(mapa);
@@ -1957,14 +1968,15 @@ function icone(x){
 // as já abertas ficam por baixo das que ainda não foram vistas
 const ordemPino = x => pinoAtivo === x.id ? 2000 : ehUltimo(x) ? 1500 : aberto(x) ? -500 : 0;
 function iconeGrupo(n){
-  const s = Math.round((n < 10 ? 30 : n < 100 ? 36 : 44) * (TOQUE ? 1 : 1.25));
+  const s = Math.round((n < 10 ? 24 : n < 100 ? 28 : 34) * (TOQUE ? 1 : 1.12));
   return L.divIcon({className:'', html:`<div class="clu num" style="width:${s}px;height:${s}px">${n}</div>`, iconSize:[s,s], iconAnchor:[s/2,s/2]});
 }
 function desenharMapa(){
   if (pinoSolto) { pinoSolto.remove(); pinoSolto = null; }
   camadaPinos.clearLayers(); marcadores.clear();
   camadaPinos.addLayers(visiveis.filter(x => x.lat != null).map(x => {
-    const m = L.marker([x.lat, x.lng], {icon: icone(x), riseOnHover:true, zIndexOffset: ordemPino(x)}).bindPopup(() => popup(x), {maxWidth:POP_L, minWidth:POP_L, autoPanPaddingTopLeft:[16, POP_TOPO], autoPanPaddingBottomRight:[16, 16]});
+    const m = L.marker([x.lat, x.lng], {icon: icone(x), riseOnHover:true, zIndexOffset: ordemPino(x)}).bindPopup(() => popup(x), {maxWidth:POP_L, minWidth:POP_L, autoPan:false});
+    m.on('popupopen', e => { encaixarPopup(e.popup); setTimeout(() => encaixarPopup(e.popup), 350); setTimeout(() => encaixarPopup(e.popup), 1200); });
     m.on('popupopen', () => { pinoAtivo = x.id; LS.set('pino_aberto', x.id); marcarAberto(x.id); pintarPino(x.id); });
     m.on('popupclose', () => { if (pinoAtivo === x.id) { pinoAtivo = null; if (!reabrindo) LS.set('pino_aberto', null); } pintarPino(x.id); });
     m.on('popupclose', () => setTimeout(soltarUltimo, 400));
@@ -1972,6 +1984,7 @@ function desenharMapa(){
     return m;
   }));
   soltarUltimo();
+  setTimeout(desembolar, 500); setTimeout(desembolar, 2000);
 }
 // o pino do último visto fica fora dos grupos, para estar sempre à vista; espera o balão e o leque fecharem
 function soltarUltimo(){
@@ -1984,11 +1997,49 @@ function soltarUltimo(){
 }
 camadaPinos.on('unspiderfied', () => setTimeout(soltarUltimo, 300));
 // redesenha só a etiqueta de um anúncio, sem refazer o mapa nem fechar o balão
+// o balão abre sem mexer o mapa: em cima do pino se couber; senão embaixo; perto da borda, desliza para o lado;
+// se não couber nem em cima nem embaixo, ganha rolagem por dentro
+function encaixarPopup(p){
+  const c = p && p._container; if (!c || !p._map || !p.isOpen()) return;
+  const tam = mapa.getSize(), pt = mapa.latLngToContainerPoint(p.getLatLng()), marg = 10, pino = 14;
+  p.options.offset = L.point(0, 7); p.options.maxHeight = null; p.update();
+  const cima = pt.y - pino - POP_TOPO, baixo = tam.y - pt.y - pino - marg;
+  let h = c.offsetHeight; const w = c.offsetWidth;
+  const embaixo = h > cima && baixo > cima, cabe = (embaixo ? baixo : cima) - 8;
+  if (h > cabe) { p.options.maxHeight = Math.max(140, cabe - 24); p.update(); h = c.offsetHeight; }
+  let dx = 0; const esq = pt.x - w / 2, dir = pt.x + w / 2;
+  if (esq < marg) dx = marg - esq; else if (dir > tam.x - marg) dx = tam.x - marg - dir;
+  p.options.offset = L.point(dx, embaixo ? h + 26 : 7); p.update();
+  c.classList.toggle('pop-abaixo', embaixo);
+  const tip = c.querySelector('.leaflet-popup-tip-container'); if (tip) tip.style.marginLeft = (-20 - dx) + 'px';
+}
+mapa.on('zoomend', () => { const p = mapa._popup; if (p && p.isOpen()) encaixarPopup(p); });
+// preços que se encostam no mapa: o de menor prioridade vira só a bolinha (passar o mouse mostra o preço);
+// ficam inteiros o aberto, o último visto, favoritos, oportunidades e os não vistos, nessa ordem
+let desembolaT;
+function desembolar(){
+  clearTimeout(desembolaT);
+  desembolaT = setTimeout(() => {
+    const cont = mapa.getContainer(), cx = cont.getBoundingClientRect();
+    const etqs = [...cont.querySelectorAll('.leaflet-marker-pane .etq')];
+    etqs.forEach(e => e.classList.remove('mini'));
+    if (camadaPinos._spiderfied || etqs.length > 900) return;   // em leque, todos aparecem inteiros
+    const dentro = r => r.right > cx.left && r.left < cx.right && r.bottom > cx.top && r.top < cx.bottom;
+    const peso = e => { const k = e.classList; return k.contains('ativo') ? 0 : k.contains('ultimo') ? 1 : k.contains('fav') ? 2 : k.contains('op') ? 3 : !k.contains('aberto') ? 4 : 5; };
+    const L2 = etqs.map(e => ({e, r: e.getBoundingClientRect(), p: peso(e)})).filter(o => dentro(o.r)).sort((a, b) => a.p - b.p);
+    const ok = [...cont.querySelectorAll('.leaflet-marker-pane .clu')].map(e => e.getBoundingClientRect());
+    const bate = (a, b) => a.left < b.right - 2 && b.left < a.right - 2 && a.top < b.bottom - 2 && b.top < a.bottom - 2;
+    for (const o of L2) { if (ok.some(a => bate(a, o.r))) o.e.classList.add('mini'); else ok.push(o.r); }
+  }, 150);
+}
+mapa.on('zoomend moveend', desembolar);
+camadaPinos.on('animationend spiderfied unspiderfied', desembolar);
 function pintarPino(id){
   const m = marcadores.get(id), x = porId(id); if (!m || !x) return;
   m.options.icon = icone(x);
   const el = m.getElement(); if (el) el.innerHTML = m.options.icon.options.html;
   m.setZIndexOffset(ordemPino(x));
+  desembolar();
 }
 
 function garantirIds(){
@@ -2404,6 +2455,14 @@ function chips1(box, sel, chave, conv){
   REPINTA.push(pinta);
 }
 chips('#fNeg', 'neg', String); chips('#fCx', 'cx', String);
+(function(){   // quartos: cada número liga e desliga (4 = 4 ou mais); "Todos" limpa
+  const pinta = () => document.querySelectorAll('#fQuartos button').forEach(b => b.classList.toggle('on', b.dataset.v === '0' ? !st.qx.length : st.qx.includes(+b.dataset.v)));
+  pinta(); REPINTA.push(pinta);
+  $('#fQuartos').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+    const v = +b.dataset.v;
+    st.qx = !v ? [] : st.qx.includes(v) ? st.qx.filter(k => k !== v) : st.qx.concat(v).sort();
+    st.quartos = 0; pinta(); redesenhar(); });
+})();
 st.opTags = Array.isArray(st.opTags) ? st.opTags : []; st.opModo ||= 'qualquer'; delete st.oport; delete st.perfil;
 chips('#fOpModo', 'opModo', String);
 (function(){   // etiquetas: cada uma liga e desliga sozinha
@@ -2418,7 +2477,7 @@ function pintarDetalhe(){
   $('#rotCond').textContent = st.neg === 'aluguel' ? 'Só condomínio' : 'Condomínio';
 }
 $('#btDetalhar').addEventListener('click', () => { st.detalhe = !st.detalhe; pintarDetalhe(); redesenhar(); });
-REPINTA.push(pintarDetalhe); pintarDetalhe(); chips('#fQuartos', 'quartos', Number); chips('#fTipo', 'tipo', String); chips('#fEndereco', 'endereco', String); chips('.fNovo', 'novo', Number);
+REPINTA.push(pintarDetalhe); pintarDetalhe(); chips('#fTipo', 'tipo', String); chips('#fEndereco', 'endereco', String); chips('.fNovo', 'novo', Number);
 // botões de "Mostrar": favoritos liga/desliga; ocultos gira entre escondidos → junto com os outros → só eles
 const CICLO_OCULTO = {esconder:'mostrar', mostrar:'so', so:'esconder'};
 var ROT_VISAO = {todos:'Vistos e não vistos', nao:'Não vistos', sim:'Vistos', sem:'Vistos sem encaminhamento', enc:'Encaminhados', con:'Contatados'};
@@ -2854,7 +2913,7 @@ $('#ruaNova').addEventListener('submit', e => {
 });
 
 /* ================= filtros salvos (presets) ================= */
-const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'];
+const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'];
 const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
 let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
 const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort((a, b) => a.id < b.id ? -1 : 1);
@@ -2872,7 +2931,7 @@ const favDe = d => !!d.soFav || d.visao === 'fav';
 const oportDe = d => !!d.soOport || d.visao === 'oport';
 function assinatura(d){
   const ids = new Set(feicoes().map(f => f.properties.id)), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
-  return JSON.stringify([d.neg, d.tipo, d.quartos, d.banheiros, d.vagas, d.novo, visaoDe(d), favDe(d), oportDe(d), !!d.perim, f.area, d.semArea !== false, d.neg !== 'aluguel' && [d.cx || 'junto', !!d.cxVdo, !!d.cxSfi], oportDe(d) && [(d.opTags || []).slice().sort().join(), d.opModo || 'qualquer'],
+  return JSON.stringify([d.neg, d.tipo, qxDo(d).join(), d.banheiros, d.vagas, d.novo, visaoDe(d), favDe(d), oportDe(d), !!d.perim, f.area, d.semArea !== false, d.neg !== 'aluguel' && [d.cx || 'junto', !!d.cxVdo, !!d.cxSfi], oportDe(d) && [(d.opTags || []).slice().sort().join(), d.opModo || 'qualquer'],
     vd && f.preco, al && f.total, al && !!d.detalhe, al && d.detalhe && f.aluguel, (vd || d.detalhe) && f.condominio,
     (d.fontes || []).filter(f => FONTES.includes(f)).sort(), d.perim && (d.areas || []).filter(i => ids.has(i)).sort()]);
 }
@@ -2890,7 +2949,7 @@ function resumo(d){
   if (vd && d.cx !== 'sem' && d.cxVdo) P('#fCxVdo', 'Caixa: só Venda Direta Online');
   if (vd && d.cx !== 'sem' && d.cxSfi) P('#fCxSfi', 'Caixa: com leilão SFI');
   if (d.tipo !== 'todos') P('#fTipo', d.tipo);
-  if (d.quartos) P('#fQuartos', d.quartos + '+ quartos');
+  if (qxDo(d).length) P('#fQuartos', textoQuartos(qxDo(d)));
   if (d.banheiros) P('#fBanheiros', d.banheiros + '+ banheiros');
   if (d.vagas) P('#fVagas', d.vagas + '+ vaga' + (d.vagas > 1 ? 's' : ''));
   if (d.novo) P('.painel .fNovo', 'Anunciado: ' + ({24:'24 h', 72:'3 dias', 168:'7 dias', '-720':'há mais de 1 mês', '-2160':'há mais de 3 meses', '-4320':'há mais de 6 meses', '-8760':'há mais de 1 ano'})[d.novo]);
@@ -2922,7 +2981,7 @@ function novosPresets(){
   const k = [DADOS.gerado, DADOS.anuncios.length, Object.keys(MEM.favoritos).length, Object.keys(MEM.vistos).length,
              L.map(p => p.id + ':' + p.t + ':' + (MEM.visitas['preset__' + p.id] || 0)).join()].join('|');
   if (cacheNovos.k === k) return cacheNovos.v;
-  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'].forEach(c => guarda[c] = st[c]);
+  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'].forEach(c => guarda[c] = st[c]);
   const ativo = feicoes().map(f => f.properties.ativo), cons = consulta, out = {};
   let novaBase = false, precisaVenda = false;
   try {
@@ -2934,7 +2993,7 @@ function novosPresets(){
         MEM.visitas[kv] = Date.now(); novaBase = true; Nuvem.marcacao('visitas', {[kv]: MEM.visitas[kv]}); out[p.id] = []; continue;
       }
       if (d.neg && d.neg !== 'aluguel' && !VENDA_L) precisaVenda = true;
-      CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; });
+      CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; }); st.qx = qxDo(d); st.quartos = 0;
       st.semArea = d.semArea !== false;   // filtro salvo antes da opção existir: mostra os sem área
       st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi;   // idem para as opções da Caixa
       st.visao = 'todos'; st.soOport = oportDe(d); st.novo = 0; st.soFav = false; st.ocultos = 'esconder'; st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
@@ -3054,7 +3113,7 @@ function repintarFiltros(){
 }
 function aplicarPreset(id){
   const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
-  CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; });
+  CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; }); st.qx = qxDo(d); st.quartos = 0;
   st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer'; st.semArea = d.semArea !== false;
   st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi;
   st.visao = visaoDe(d); st.soFav = favDe(d); st.soOport = oportDe(d);
@@ -3145,11 +3204,7 @@ function carregarCaixa(){
 $('#fSemArea').checked = st.semArea !== false;
 $('#fSemArea').addEventListener('change', e => { st.semArea = e.target.checked; redesenhar(); });
 REPINTA.push(() => { $('#fSemArea').checked = st.semArea !== false; });
-{ let tr; $('#fRuas').addEventListener('input', e => { st.ruas = e.target.value; clearTimeout(tr); tr = setTimeout(() => { pintarRuas(); redesenhar(); }, 250); }); }
-$('#fRuasChips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
-  const t = (st.ruas || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean); t.splice(+b.dataset.k, 1);
-  st.ruas = t.join(', '); pintarRuas(); redesenhar(); });
-pintarRuas(); REPINTA.push(pintarRuas);
+pintarBusca(); REPINTA.push(pintarBusca);
 $('#fCxVdo').checked = !!st.cxVdo;
 $('#fCxVdo').addEventListener('change', e => { st.cxVdo = e.target.checked; redesenhar(); });
 REPINTA.push(() => { $('#fCxVdo').checked = !!st.cxVdo; });

@@ -2871,10 +2871,64 @@ def _perto_da_rua(lat, lng, linhas):
             if dd < melhor: melhor, ponto = dd, (lat + py / ky, lng + px / kx)
     return math.sqrt(melhor), ponto
 
+_NAO_RUA = {"para", "de", "do", "da", "dos", "das", "com", "sem", "e", "que", "em", "no", "na", "nos", "nas", "a", "o", "ou", "principal", "interna", "particular", "sem"}
+_TIPO_TXT = r"(rua|r\.|avenida|av\.?|travessa|trav\.?|tv\.?|pra[çc]a|p[çc]a\.?|estrada|estr\.?|largo|alameda|al\.|ladeira|boulevard)"
+# "próximo à Rua X", "a 2 quadras da Rua X", "esquina com a Rua X": é outra rua, não a do imóvel
+_PERTO_TXT = re.compile(r"(pr[oó]xim[oa]s?|perto|esquina|ao lado|entre|paralela|transversal|travessa d[ae]|vizinh[oa]|"
+                        r"quadras?|passos|metros|\d+\s*m\b|minutos?|min\b|acesso|sa[ií]da|vista|fundos|frente para|junto|al[eé]m|metr[oô]|esta[çc][aã]o|shopping)\W+(?:[\w-]+\W+){0,3}$", re.I)
+
+def ruas_do_texto(lista, ruas=None):
+    """A rua escrita no título ou na descrição vale mais que o endereço do CEP (a OLX põe o endereço do CEP, que às vezes é
+    de outra rua). Acha "Rua/Av./Travessa ..." no texto, corta o nome pelo que existe no OpenStreetMap perto do ponto
+    (até 3 km) e, se for outra rua, troca o endereço; corrigir_ruas leva o ponto para essa rua depois.
+    Vale para a OLX e para quem não tem rua; ignora rua citada como referência ("próximo à", "a 2 quadras da")."""
+    ruas = ruas if ruas is not None else _ruas_osm()
+    if not ruas:
+        return 0
+    trocados = 0
+    for it in lista:
+        if it.get("fonte") != "OLX" and (it.get("endereco") or "").strip():
+            continue
+        atual = _nome_rua(it.get("endereco") or "")
+        achou = None
+        for txt in (it.get("titulo") or "", (it.get("descricao") or "")[:2000]):
+            for m in re.finditer(rf"\b{_TIPO_TXT}\s+([^\n,;:()!?/|•*]{{3,80}})", txt, re.I):
+                if _PERTO_TXT.search(txt[max(0, m.start() - 45):m.start()]):
+                    continue
+                pal = []
+                for w in re.findall(r"[\wÀ-ú'’.-]+|[-–—|]", m.group(2)):
+                    if re.fullmatch(r"[-–—|.]+|\d+\w*", w) or len(pal) >= 7:   # "Rua X - 2 quartos", "Rua X 46"
+                        break
+                    pal.append(w)
+                if not pal or sem_acento(pal[0]).lower() in _NAO_RUA:
+                    continue
+                for k in range(len(pal), 0, -1):   # o nome mais longo que existe no mapa
+                    nome = _nome_rua(f"{m.group(1)} {' '.join(pal[:k])}")
+                    if len(nome) < 4 or nome not in ruas:
+                        continue
+                    if it.get("lat") is not None and _perto_da_rua(it["lat"], it["lng"], ruas[nome])[0] > 3000:
+                        continue
+                    achou = (m.group(1), " ".join(pal[:k]), nome)
+                    break
+                if achou:
+                    break
+            if achou:
+                break
+        if not achou or achou[2] == atual:
+            continue
+        t0 = re.sub(r"[^a-z]", "", sem_acento(achou[0]).lower())
+        tipo = "largo" if t0 == "largo" else "boulevard" if t0 == "boulevard" else _TIPOS_RUA.get(t0, "rua")
+        nome_bonito = " ".join(w if w.lower() not in _PREP_RUA else w.lower() for w in achou[1].strip(" .-").title().split())
+        it["endereco"] = f"{({'praca': 'Praça'}).get(tipo, tipo.title())} {nome_bonito}"
+        it["rua_texto"] = True
+        trocados += 1
+    log(f"Ruas do texto: {trocados} anúncios com a rua escrita no anúncio no lugar do endereço do CEP")
+    return trocados
+
 def corrigir_ruas(itens, limite=None):
     """A rua escrita no anúncio vale mais que a coordenada da fonte. Com o traçado das ruas do OpenStreetMap, confere se o
     ponto está na rua do anúncio; se não está, leva o ponto para o lugar mais próximo dessa rua (localização aproximada).
-    Vale para pontos aproximados (centro do bairro, ponto do portal) a partir de 40 m e para os exatos a partir de 150 m."""
+    Vale para pontos aproximados (centro do bairro, ponto do portal) a partir de 40 m e para os exatos a partir de 70 m."""
     import difflib
     ruas = _ruas_osm()
     if not ruas:
@@ -2896,7 +2950,8 @@ def corrigir_ruas(itens, limite=None):
         if not achar[n]:
             sem_rua += 1; continue
         d, ponto = min((_perto_da_rua(it["lat"], it["lng"], ruas[k]) for k in achar[n]), key=lambda r: r[0])
-        if ponto and (40 if it.get("aprox") else 150) < d < 3000:   # mais de 3 km: rua de mesmo nome em outro lugar; não mexe
+        # exato a mais de 70 m do eixo da rua já é a rua do lado (na Tijuca as paralelas ficam a ~100 m)
+        if ponto and (40 if it.get("aprox") else 70) < d < 3000:   # mais de 3 km: rua de mesmo nome em outro lugar; não mexe
             it["lat"], it["lng"], it["aprox"] = round(ponto[0], 6), round(ponto[1], 6), True
             movidos += 1
     log(f"Ruas conferidas: {movidos} anúncios levados para a rua do anúncio; {sem_rua} com rua que não achei no mapa")
@@ -2995,7 +3050,9 @@ def _passa_preset(v, d, venda, perim_sel, ruas):
     if v.get("area") and not faixa("area", v["area"]): return False
     if not v.get("area") and d.get("semArea") is False: return False   # "Mostrar anúncios sem área informada" desmarcado
     if d.get("tipo", "todos") != "todos" and (v.get("tipo") or "Apartamento") != d["tipo"]: return False
-    if d.get("quartos") and v.get("quartos") and v["quartos"] < d["quartos"]: return False
+    qx = d.get("qx")
+    if qx and v.get("quartos") and min(int(v["quartos"]), 4) not in qx: return False   # quartos escolhidos um a um (4 = 4 ou mais)
+    if not qx and d.get("quartos") and v.get("quartos") and v["quartos"] < d["quartos"]: return False
     if ruas and v.get("endereco"):
         tipo, nome = _partes_rua(v["endereco"]); cid = sem_acento(v.get("cidade"))
         if any(nome == r.get("nome") and (not r.get("c") or cid == r["c"]) and (not r.get("tipo") or not tipo or tipo == r["tipo"]) for r in ruas):
@@ -3293,6 +3350,7 @@ def gerar_site(estado, meta):
     marcar_palavras(lista)
     somar_iptu(lista)
     try:
+        ruas_do_texto(lista)
         corrigir_ruas(lista)
     except Exception as e:
         log("Ruas: falhou:", repr(e)[:150])
@@ -3347,6 +3405,7 @@ def gerar_site(estado, meta):
         elif not no_perimetro(v["lat"], v["lng"], perim, margem_de(v)): continue
         brutos_v.append(dict(v))
     try:
+        ruas_do_texto(brutos_v)
         corrigir_ruas(brutos_v, 60)
     except Exception as e:
         log("Ruas (venda): falhou:", repr(e)[:150])
