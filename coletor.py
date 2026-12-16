@@ -1436,11 +1436,16 @@ def _notini_get(url):
             raise SiteRecusou(f"HTTP {e.code}")
         raise
 
+# Ela já olhou tudo o que estava no ar em 16/12/2026 (o maior código era 45). O código do Notini é sequencial:
+# só entram os anúncios com código maior, e basta a 1ª página da lista (mais recentes primeiro).
+NOTINI_DESDE_ID = 45
+
 def notini_urls():
     urls = {}
-    for pg in range(1, 16):
+    for pg in range(1, 2):
         h = _notini_get(f"{NOTINI}/imoveis/a-venda?ordernar-por=mais-recentes" + (f"&pagina={pg}" if pg > 1 else ""))
-        novos = [NOTINI + a for a in dict.fromkeys(re.findall(r'href="(/imovel/[^"#?]+)"', h)) if NOTINI + a not in urls]
+        achados = [m[0] for m in re.findall(r'href="(/imovel/[^"#?]+-id-(\d+))"', h) if int(m[1]) > NOTINI_DESDE_ID]
+        novos = [NOTINI + a for a in dict.fromkeys(achados) if NOTINI + a not in urls]
         if not novos:
             break
         urls.update({u: 1 for u in novos})
@@ -1508,9 +1513,7 @@ def atualizar_imob_rio(tudo=False):
         log(f"Imobiliárias Rio: Lopes Nova Tijuca sem mapa do site: {repr(e)[:80]}"); falhas.append("Lopes Nova Tijuca")
 
     try:
-        urls = notini_urls()
-        if not urls:
-            raise RuntimeError("lista vazia")
+        urls = notini_urls()   # pode vir vazia: nada novo desde o código 45
         planos.append(("Notini", urls, notini_item, True, {"get": _notini_get, "limite": NOTINI_POR_RODADA, "pausa": NOTINI_PAUSA}))
     except Exception as e:
         log(f"Imobiliárias Rio: Notini sem lista do site: {repr(e)[:80]}"); falhas.append("Notini")
