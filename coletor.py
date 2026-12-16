@@ -668,6 +668,9 @@ CNM_TIPOS = {"Apartamento": "https://www.chavesnamao.com.br/apartamentos-para-al
              "Casa": "https://www.chavesnamao.com.br/casas-para-alugar/"}
 CNM_IMG = "https://www.chavesnamao.com.br/imn/0640X0480/N/80/imoveis/"
 
+class SiteRecusou(Exception):
+    """O site respondeu com bloqueio (CAPTCHA, 403, 429...): a leitura para na hora, sem insistir nem contornar."""
+
 def _get_html(url):
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9"})
     with urllib.request.urlopen(req, timeout=40) as r:
@@ -928,6 +931,11 @@ KENLO_SITES = {
     "AST Imóveis": "https://www.astimoveis.com.br",
     "Movv": "https://www.movv.imb.br",
     "Predial Invest": "https://www.predialinvest.com.br",
+    # 16/12/2026: anunciam muito no Ingá e em São Domingos (levantamento nos portais); mesma plataforma Kenlo
+    "Amim Imóveis": "https://www.amimimoveis.com.br",
+    "LH Costa Imóveis": "https://www.lhcostaimoveis.com.br",
+    "Seg Imóveis": "https://www.segimoveis.com.br",
+    "União Imóveis Niterói": "https://www.uniaoimoveisniteroi.com.br",
 }
 KENLO_HORAS = 6
 
@@ -1026,6 +1034,117 @@ def coletar_imobiliarias():
     salvar(GEOCACHE, cache)
     log(f"Imobiliárias: {paginas} páginas, {len(itens)} anúncios")
     return list(itens.values()), falhas
+
+# ---------------- Lopes (rede nacional: reúne as franquias, inclusive Lopes Niterói, Nova Tijuca e Enjoy) ----------------
+# A página de busca (/busca/venda/br/rj/niteroi/inga) traz os anúncios nos dados do Angular (ng-state): preço,
+# condomínio, rua, coordenada, área, quartos, fotos e descrição. O robots.txt só fecha /campanhas e /associado.
+# Cada busca mostra no máximo 20 páginas de 23 (460): quando passa disso, divide por tipo e, se precisar, por quartos.
+LOPES = "https://www.lopes.com.br"
+LOPES_TIPOS = ("apartamento", "cobertura", "duplex", "studio", "loft", "kitnet", "flat", "casa", "casa-de-vila", "sobrado")
+LOPES_TETO = 20 * 23
+
+def _lopes_busca(url):
+    try:
+        h = _get_html(url)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 429):
+            raise SiteRecusou(f"HTTP {e.code}")
+        if e.code == 404:
+            return {"content": [], "totalElements": 0, "totalPages": 0}
+        raise
+    m = re.search(r'<script id="ng-state" type="application/json">(.*?)</script>', h, re.S)
+    if not m:
+        return None
+    for v in json.loads(m.group(1)).values():
+        if isinstance(v, dict) and isinstance(v.get("b"), dict) and isinstance(v["b"].get("products"), dict):
+            return v["b"]["products"]
+    return {"content": [], "totalElements": 0, "totalPages": 0}
+
+def lopes_rede_item(o, neg):
+    sub = (o.get("subPrice") or "").replace("&nbsp;", " ")
+    if neg == "venda":
+        preco = _brl(o.get("sellingPriceFormat") or o.get("priceFormat"))
+    else:   # no aluguel, "priceFormat" é o total do mês; o aluguel vem em "Aluguel: R$ 3.300  Condomínio: …"
+        m = re.search(r"Aluguel\D*([\d.,]+)", sub)
+        preco = _brl(m.group(1)) if m else 0.0
+    tipo = tipo_imovel(o.get("divisionUnitType") or o.get("type"))
+    if not preco or not tipo or not o.get("id"):
+        return None
+    at = {a.get("type"): a.get("value") for a in o.get("attributes") or []}
+    cond = re.search(r"Condom[ií]nio\D*([\d.,]+)", sub)
+    iptu = re.search(r"IPTU\D*([\d.,]+)", sub)
+    loc = o.get("locationDTO") or {}
+    rua = (o.get("street") or "").strip() + (f" {loc['number']}" if loc.get("number") and (o.get("street") or "").strip() else "")
+    venda = neg == "venda"
+    quem = ((o.get("company") or {}).get("short_name") or "Lopes").strip()
+    slug = "-".join(filter(None, [("venda" if venda else "aluguel"), re.sub(r"[^a-z0-9]+", "-", sem_acento(tipo).lower())]))
+    it = _item_rio(quem, o["id"], f"{LOPES}/imovel/{o['id']}/{slug}", venda, preco, tipo=tipo,
+                   bairro=loc.get("neighborhood") or (o.get("neighborhood") or "").split(",")[0].strip(),
+                   cidade=loc.get("city") or "", endereco=rua,
+                   condominio=_brl(cond.group(1)) if cond else 0.0, iptu=round(_brl(iptu.group(1))) if iptu else 0,
+                   area=num(re.sub(r"[^\d,.]", "", at.get("area_attr") or "").replace(".", "").replace(",", ".")),
+                   quartos=int(num(at.get("bedroom_attr"))), banheiros=int(num(at.get("bathroom_attr"))),
+                   vagas=int(num(at.get("parking_lots_attr"))),
+                   fotos=[f.get("largeUrl") or f.get("mediumUrl") for f in o.get("photo") or [] if f.get("largeUrl") or f.get("mediumUrl")][:MAX_FOTOS],
+                   titulo=f"{tipo} em {loc.get('neighborhood') or ''}".strip()[:140], descricao=(o.get("description") or "").strip()[:4000])
+    it["id"] = ("lopesv-" if venda else "lopes-") + o["id"]
+    if o.get("lat") is not None and o.get("lng") is not None:
+        it["lat"], it["lng"], it["aprox"] = float(o["lat"]), float(o["lng"]), False
+    return it
+
+def coletar_lopes(neg, bairros=None, pausa=(1.2, 2.2), max_paginas=220):
+    """neg: "venda" ou "aluguel". bairros: {cidade: [bairro, ...]} (padrão: BAIRROS_BUSCA, os do perímetro).
+    Para em max_paginas por chamada (o resto fica para a próxima)."""
+    caminho = "venda" if neg == "venda" else "aluguel"
+    itens, paginas, recusou = {}, 0, False
+    class _Chega(Exception): pass
+    def ler(base):
+        nonlocal paginas
+        if paginas >= max_paginas: raise _Chega()
+        P = _lopes_busca(base); paginas += 1
+        if not P: return 0
+        total, n = P.get("totalElements") or 0, max(1, P.get("totalPages") or 1)
+        lista = list(P.get("content") or [])
+        for pg in range(2, min(n, 20) + 1):
+            time.sleep(random.uniform(*pausa))
+            Q = _lopes_busca(f"{base.split('?')[0]}/pagina/{pg}" + ("?" + base.split("?")[1] if "?" in base else "")); paginas += 1
+            if not Q or not Q.get("content"): break
+            lista += Q["content"]
+        for o in lista:
+            it = lopes_rede_item(o, neg)
+            if it and (neg != "venda" or it["preco"] <= VENDA_MAX):
+                itens[it["id"]] = it
+        return total
+    try:
+        for cid, lista in sorted((bairros or BAIRROS_BUSCA).items()):
+            for b in lista:
+                if paginas >= max_paginas: raise _Chega()
+                base = f"{LOPES}/busca/{caminho}/br/rj/{cid}/{b}"
+                P = _lopes_busca(base); paginas += 1
+                if not P or not P.get("totalElements"):
+                    continue
+                if P["totalElements"] <= LOPES_TETO:
+                    ler(base); continue
+                for tp in LOPES_TIPOS:   # grande demais: por tipo; e por quartos se ainda passar do teto
+                    time.sleep(random.uniform(*pausa))
+                    bt = f"{base}/tipo/{tp}"
+                    Pt = _lopes_busca(bt); paginas += 1
+                    if not Pt or not Pt.get("totalElements"):
+                        continue
+                    if Pt["totalElements"] <= LOPES_TETO:
+                        ler(bt)
+                    else:
+                        for q in (1, 2, 3, 4):
+                            time.sleep(random.uniform(*pausa)); ler(f"{bt}?quartos={q}")
+                time.sleep(random.uniform(*pausa))
+    except _Chega:
+        log(f"Lopes {neg}: parei em {paginas} páginas (o resto fica para a próxima rodada)")
+    except SiteRecusou as e:
+        recusou = True; log(f"Lopes {neg}: o site recusou a leitura ({e}); parei por aqui, sem insistir")
+    log(f"Lopes {neg}: {paginas} páginas, {len(itens)} anúncios" + (" (leitura interrompida)" if recusou else ""))
+    if recusou:
+        raise SiteRecusou("Lopes")
+    return list(itens.values())
 
 # ---------------- Self Spin (maior imobiliária de Niterói; site na plataforma Arbo) ----------------
 # A busca da cidade traz todos os pontos (código, aluguel, coordenada); o detalhe de cada imóvel
@@ -1213,9 +1332,6 @@ def lopes_item(h, url):
     if geo.get("latitude"):
         it["lat"], it["lng"], it["aprox"] = num(geo["latitude"]), num(geo["longitude"]), False
     return it
-
-class SiteRecusou(Exception):
-    """O site respondeu com bloqueio (CAPTCHA, 403, 429...): a leitura para na hora, sem insistir nem contornar."""
 
 def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo, get=None, rever_h=None, limite=None, pausa=(0.35, 0.7)):
     """Lê as páginas novas e as vencidas de um site. Devolve (nome, o que mudou, lidas, erro)."""
@@ -1547,7 +1663,8 @@ MIDAS_SITES = {"RJC Imobiliária": "https://www.rjcimobiliaria.com.br", "Famíli
                "Julio Bogoricin": "https://www.juliobogoricin.com", "Simões & Fernandes": "https://www.simoesefernandesimoveis.com.br",
                "Solange Azevedo": "https://www.solangeazevedoimoveis.com.br", "Walker Imobiliária": "https://www.walkerimobiliaria.com.br",
                "Adilza Imóveis": "https://www.adilzaimoveis.com.br", "Melhores Imóveis no Rio": "https://www.melhoresimoveisnorio.com.br",
-               "Okre Imóveis": "https://www.okreimoveis.com.br", "Diluane": "https://www.diluanenegociosimobiliarios.com"}
+               "Okre Imóveis": "https://www.okreimoveis.com.br", "Diluane": "https://www.diluanenegociosimobiliarios.com",
+               "Nº1 Gestão Imobiliária": "https://www.n1gestaoimobiliaria.com.br"}
 MIDAS_TIPOS = {"apartamento": "Apartamento", "cobertura": "Apartamento", "kitnet": "Apartamento", "studio": "Apartamento",
                "casa": "Casa", "casa-de-vila": "Casa"}
 IMOBPC = BASE / "caixa_lista" / "imobrio_pc.json"
@@ -1941,6 +2058,12 @@ def atualizar_pc_outras(guardado, tudo=False, so=None):
             falhas.append(nome); log(f"{nome}: falhou {repr(e)[:150]}")
     bairros_re = "|".join(NOMES_BAIRRO)
     quer = lambda n: not so or n in so
+    if quer("Attria"):   # portal de imobiliárias pequenas de Niterói e do Rio; recusa o GitHub (403), abre do PC
+        try:
+            n_at, f_at = atualizar_attria(guardado)
+            if f_at: falhas.append("Attria")
+        except Exception as e:
+            falhas.append("Attria"); log(f"Attria: falhou {repr(e)[:150]}")
     if quer("CEMA"): por_busca("CEMA", cema_ler)
     if quer("Miguez"): por_busca("Miguez", miguez_ler)
     if quer("MaisVeloz"): por_busca("MaisVeloz", lambda: maisveloz_ler(guardado))
@@ -2796,6 +2919,15 @@ def coletar_venda(estado, t, parte):
             refeito.append(("Chaves na Mão", lambda v, a=alvo: sem_acento(v.get("bairro")) in a))
     except Exception as e:
         log("Venda Chaves na Mão falhou:", repr(e)[:150])
+    try:   # Lopes (rede): os mesmos bairros desta parte; a busca de um bairro já traz os vizinhos
+        if any(cnm.values()):
+            L = coletar_lopes("venda", {k: v for k, v in cnm.items() if v})
+            novos.update({it["id"]: it for it in L})
+            ids_l = {it["id"] for it in L}
+            refeito.append(("Imobiliárias", lambda v, i=ids_l, a={sem_acento(b.replace("-", " ")) for v2 in cnm.values() for b in v2}:
+                            v.get("id", "").startswith("lopesv-") and (v["id"] in i or sem_acento(v.get("bairro")) in a)))
+    except Exception as e:
+        log("Venda Lopes falhou:", repr(e)[:150])
     unica = {0: ("QuintoAndar", lambda: _qa_venda(perim)), 1: ("Imobiliárias", lambda: coletar_imobiliarias_venda() + venda_imob_rio()),
              3: ("OLX", coletar_olx_venda)}.get(parte)   # Loft (parte 2) fora: 403 e robots.txt, ver acima
     olx_recente = any(v.get("fonte") == "OLX" and v.get("lido") and t - datetime.fromisoformat(v["lido"]) < timedelta(hours=20)
@@ -2806,7 +2938,8 @@ def coletar_venda(estado, t, parte):
             L = [it for it in f() if it.get("preco") and it["preco"] <= VENDA_MAX]
             for it in L: it["lido"] = iso(t)
             if L or nome != "OLX":   # OLX bloqueado: mantém a leitura anterior
-                novos.update({it["id"]: it for it in L}); refeito.append((nome, lambda v: True))
+                # a Lopes (também "Imobiliárias") tem leitura própria, por bairro: não é trocada aqui
+                novos.update({it["id"]: it for it in L}); refeito.append((nome, lambda v: not str(v.get("id", "")).startswith("lopesv-")))
         except Exception as e:
             log(f"Venda {nome} falhou:", repr(e)[:150])
 
@@ -3625,6 +3758,14 @@ def main():
                 itens += coletar_selfspin()
             except Exception as e:
                 falhas.append("Self Spin"); log("Self Spin falhou:", repr(e)[:150])
+            try:
+                try:
+                    bl = bairros_do_perimetro(estado)
+                except Exception:
+                    bl = None
+                itens += coletar_lopes("aluguel", bl)
+            except Exception as e:
+                falhas.append("Lopes"); log("Lopes aluguel falhou:", repr(e)[:150])
             # Rio: um site fora do ar não tira nada do mapa (os anúncios dele ficam guardados)
             falhas_rio, rio_ok = [], False
             try:
