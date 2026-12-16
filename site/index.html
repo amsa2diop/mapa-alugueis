@@ -178,6 +178,12 @@ body:not([data-det="1"]) .det-aluguel,body[data-neg=aluguel]:not([data-det="1"])
 .vista-sites{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;display:none;background:var(--bg);padding:16px 24px 40px}
 .palco.sites #mapa{visibility:hidden}
 .palco.sites .vista-sites{display:block}
+.vista-fav{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;display:none;background:var(--bg)}
+.palco.fav .vista-fav{display:block}
+.palco.fav #mapa{visibility:hidden}
+#favN:not(:empty){margin-left:4px;font-size:12px}
+@media (max-width:820px){.rot-fav{display:none}}
+.card .quandofav{font-size:12px;color:var(--ink3)}
 .vista-sites .miolo{max-width:980px;margin:0 auto}
 .vista-sites h2{font-size:17px;margin:22px 0 4px}
 .vista-sites h2:first-child{margin-top:0}
@@ -476,7 +482,7 @@ body.com-amp{overflow:hidden}
 .atalhos .at-op button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
 .atalhos .at-op .modo{font-style:italic}
 .atalhos .at.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
-.palco.lista .atalhos,.palco.sites .atalhos,.palco.lista .at-menu:not(.visao),.palco.sites .at-menu:not(.visao){display:none}
+.palco.lista .atalhos,.palco.sites .atalhos,.palco.fav .atalhos,.palco.fav .at-menu,.palco.lista .at-menu:not(.visao),.palco.sites .at-menu:not(.visao){display:none}
 .at-menu.visao{z-index:2000;min-width:200px}
 .at-menu.visao hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
 .at-menu.visao small{padding:4px 12px 6px;color:var(--ink3);font-size:11px}
@@ -525,7 +531,7 @@ dialog p{font-size:13px;color:var(--ink2)}
 <body>
 <div class="top">
   <div class="marca">Amsa <span>imóveis</span></div>
-  <div class="abas" id="abas"><button data-v="mapa" class="on">Mapa</button><button data-v="lista">Lista</button><button data-v="sites" title="Sites para procurar à mão">Sites</button></div>
+  <div class="abas" id="abas"><button data-v="mapa" class="on">Mapa</button><button data-v="lista">Lista</button><button data-v="fav" title="Tudo o que você favoritou, sem busca nem filtros">★<span class="rot-fav"> Favoritos</span><span class="num" id="favN"></span></button><button data-v="sites" title="Sites para procurar à mão">Sites</button></div>
   <div class="esp"></div>
   <div class="status" id="status">carregando…</div>
   <button class="btn-tema" id="btTema" title="Tema"></button>
@@ -677,6 +683,14 @@ dialog p{font-size:13px;color:var(--ink2)}
       <div class="grade" id="grade"></div>
     </div>
     <div class="vista-sites" id="vistaSites"></div>
+    <div class="vista-fav" id="vistaFav">
+      <div class="cab-lista">
+        <div class="meta num" id="contFav"></div>
+        <div class="chips" id="favOrdem"><button data-v="fav">Favoritado por último</button><button data-v="barato">Menor preço</button><button data-v="caro">Maior preço</button></div>
+        <div class="chips" id="favNeg"><button data-v="todos">Aluguel e venda</button><button data-v="aluguel">Aluguel</button><button data-v="venda">Venda</button></div>
+      </div>
+      <div class="grade" id="gradeFav"></div>
+    </div>
   </main>
 </div>
 
@@ -973,9 +987,12 @@ function juntar(a, b){
   m.filtros_t = fB ? (b.filtros_t || 0) : (a.filtros_t || 0);
   return m;
 }
+// resumo do anúncio, para mostrar o que saiu do ar (favoritos e encaminhamentos)
+const resumoDe = x => ({u: x.url, p: valor(x) || 0, l: [x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '), d: detalhes(x), neg: x.neg || 'aluguel', f: (x.fotos || [])[0] || '', q: x.anunciante || x.fonte});
 function marcar(tipo, id){
   const x = porId(id) || {id};
   const val = {v: !marcaDe(MEM[tipo], x), t: Date.now()}, valores = {};
+  if (tipo === 'favoritos' && val.v && x.url) val.r = resumoDe(x);
   for (const k of [id].concat(x.iguais || [])) valores[k] = MEM[tipo][k] = val;   // vale para os repetidos juntados
   LS.set('memoria', MEM);
   Nuvem.marcacao(tipo, valores);
@@ -994,7 +1011,7 @@ function acaoValida(d){
 }
 function registrarAcao(x, c){
   const t = Math.floor(Date.now() / 1000), v = MEM.acoes[x.id] = Object.assign({}, MEM.acoes[x.id], {[c]: t});
-  v.r = {u: x.url, p: valor(x) || 0, l: [x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '), d: detalhes(x), neg: x.neg || 'aluguel', f: (x.fotos || [])[0] || '', q: x.anunciante || x.fonte};
+  v.r = resumoDe(x);
   LS.set('memoria', MEM);
   Nuvem.marcacao('acoes', {[x.id]: v});
   pintarPino(x.id); pintarEnc(x);
@@ -2267,6 +2284,57 @@ function maisLista(){
 }
 const obs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) maisLista(); }, {root: $('#vistaLista'), rootMargin:'600px'});
 
+/* ================= aba Favoritos: tudo o que foi favoritado, sem busca nem filtros ================= */
+// quando foi favoritado: a marca do próprio anúncio ou, se herdada, a mais recente dos ids antigos do mesmo imóvel
+function quandoFav(x){
+  const m = MEM.favoritos, own = m[x.id];
+  if (own) return own.v ? own.t || 0 : 0;
+  return Math.max(0, ...outrosIds(x).filter(a => m[a] && m[a].v).map(a => m[a].t || 0));
+}
+function listaFav(){
+  const L = DADOS.anuncios.filter(fav);
+  const ha = new Set(); DADOS.anuncios.forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
+  // favoritos que saíram do ar: só os que têm resumo guardado (a venda só conta depois de carregada)
+  const sumidos = Object.entries(MEM.favoritos).filter(([id, v]) => v.v && v.r && !ha.has(id) && !id.startsWith('cx-') && (v.r.neg !== 'venda' || VENDA_L))
+    .map(([id, v]) => ({id, sumido: v.r, t: v.t || 0}));
+  // os favoritos atuais ainda sem resumo ganham um agora (assim continuam aparecendo se saírem do ar)
+  const faltam = {};
+  for (const x of L) { const o = MEM.favoritos[x.id]; if (o && o.v && !o.r && x.url) { o.r = resumoDe(x); faltam[x.id] = o; } }
+  if (Object.keys(faltam).length) { LS.set('memoria', MEM); Nuvem.marcacao('favoritos', faltam); }
+  return {L, sumidos};
+}
+function pintarFavN(){ const n = DADOS.anuncios.filter(fav).length; $('#favN').textContent = n ? String(n) : ''; }
+st.favOrdem ||= 'fav'; st.favNeg ||= 'todos';
+function desenharFav(){
+  const {L, sumidos} = listaFav();
+  const neg = x => x.neg || 'aluguel', ok = n => st.favNeg === 'todos' || n === st.favNeg;
+  let itens = L.filter(x => ok(neg(x))).map(x => ({x, t: quandoFav(x), v: valor(x) || 0}))
+    .concat(sumidos.filter(o => ok(o.sumido.neg)).map(o => ({o, t: o.t, v: o.sumido.p || 0})));
+  itens.sort(st.favOrdem === 'barato' ? (a, b) => a.v - b.v : st.favOrdem === 'caro' ? (a, b) => b.v - a.v : (a, b) => b.t - a.t);
+  const nS = itens.filter(i => i.o).length;
+  $('#contFav').textContent = `${itens.length.toLocaleString('pt-BR')} favoritos` + (nS ? ` · ${nS} ${nS > 1 ? 'saíram' : 'saiu'} do ar` : '') + (st.favNeg !== 'aluguel' && !VENDA_L ? ' · carregando a venda…' : '');
+  document.querySelectorAll('#favOrdem button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favOrdem));
+  document.querySelectorAll('#favNeg button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favNeg));
+  $('#gradeFav').dataset.col = st.colunas || 3;
+  $('#gradeFav').innerHTML = itens.length ? itens.map(i => i.x
+    ? card(i.x).replace('<div class="info">', `<div class="info"><div class="quandofav">★ favoritado ${i.t ? quando(new Date(i.t).toISOString()) : ''}</div>`)
+    : cardFavSumido(i.o)).join('') : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
+}
+function cardFavSumido(o){
+  const s = o.sumido;
+  return `<article class="card sumido" data-cid="${esc(o.id)}"><div class="info">
+    <div class="quandofav">★ favoritado ${o.t ? quando(new Date(o.t).toISOString()) : ''}</div>
+    <div class="preco"><b class="num">${brl(s.p)}</b><small>${s.neg === 'venda' ? 'à venda' : 'aluguel'}</small></div>
+    <div class="meta">${esc(s.d || '')}</div><div class="local">${esc(s.l || '')}</div><div class="meta">${esc(s.q || '')}</div>
+    <div class="meta">Saiu do ar (a coleta não encontra mais o anúncio). <a href="${esc(s.u)}" target="_blank" rel="noopener">Tentar abrir ↗</a>
+    · <button class="linkzinho" data-desfav="${esc(o.id)}">tirar dos favoritos</button></div></div></article>`;
+}
+$('#favOrdem').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favOrdem = b.dataset.v; guardarFiltros(); desenharFav(); });
+$('#favNeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favNeg = b.dataset.v; guardarFiltros(); if (st.favNeg !== 'aluguel') carregarVenda(); desenharFav(); });
+$('#gradeFav').addEventListener('click', e => { const b = e.target.closest('[data-desfav]'); if (!b) return;
+  const id = b.dataset.desfav, val = Object.assign({}, MEM.favoritos[id], {v: false, t: Date.now()});
+  MEM.favoritos[id] = val; LS.set('memoria', MEM); Nuvem.marcacao('favoritos', {[id]: val}); desenharFav(); pintarFavN(); });
+
 /* ================= render geral ================= */
 let visiveis = [];
 function redesenhar(){
@@ -2275,6 +2343,8 @@ function redesenhar(){
   reabrindo = true; mapa.closePopup(); pinoAtivo = null;
   desenharMapa();
   reabrindo = false; if (pino) { pinoQuerido = null; reabrirPino(pino); }
+  if (st.vista === 'fav') { const y = $('#vistaFav').scrollTop; desenharFav(); $('#vistaFav').scrollTop = y; }
+  pintarFavN();
   if (st.vista === 'lista') { const y = $('#vistaLista').scrollTop; desenharLista(); while (mostrados < listaAtual.length && $('#vistaLista').scrollHeight - 800 < y) maisLista(); $('#vistaLista').scrollTop = y; }
   pintarStatus(); pintarMostrar(); pintarAtalhos(); desenharRuas(); pintarPresets();
   guardarFiltros();
@@ -2285,7 +2355,9 @@ function trocarVista(v){
   document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
   $('#palco').classList.toggle('lista', v === 'lista');
   $('#palco').classList.toggle('sites', v === 'sites');
-  if (v === 'lista') desenharLista(); else if (v === 'mapa') setTimeout(() => { mapa.invalidateSize(); desenharMapa(); }, 0); else desenharSites();
+  $('#palco').classList.toggle('fav', v === 'fav');
+  if (v === 'lista') desenharLista(); else if (v === 'mapa') setTimeout(() => { mapa.invalidateSize(); desenharMapa(); }, 0);
+  else if (v === 'fav') { desenharFav(); carregarVenda(); } else desenharSites();
   guardarFiltros();
 }
 /* ---------- aba Sites: busca manual no que a coleta não alcança (lista conferida em 02/12/2026) ---------- */
