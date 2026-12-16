@@ -218,7 +218,7 @@ TEL_IMOBS = {
     "Adilza Imóveis": "21964122773", "Melhores Imóveis no Rio": "21999059595", "Okre Imóveis": "21991167127",
     "Diluane": "21996650564", "CEMA": "21996673389", "Lopes Enjoy": "2134349000", "Enjoy Imóveis": "2134349000",
     "Miguez": "21996359994", "MaisVeloz": "21968724142", "Paiva Soluções": "21999239300", "Nova Época": "21972627698",
-    "Aliança Viva": "21994622528", "Lopes Nova Tijuca": "21966463446", "Lessa Imóveis": "21986584019",
+    "Aliança Viva": "21994622528", "Lopes Nova Tijuca": "21966463446", "Lessa Imóveis": "21986584019", "Notini": "21999911038",
     "Kiffer Imóveis": "2132540404", "Accioly Group": "21960185639", "Coluna Imóveis": "21965583136",
     "Marchipp Imóveis": "21971181906", "AST Imóveis": "21971601045", "Movv": "2126133752",
     "Predial Invest": "21970097096", "Self Spin": "21935003663",
@@ -1091,7 +1091,8 @@ INFORCE_SITES = {   # o endereço de cada imóvel no mapa do site já traz preç
     "Aliança Viva": "https://www.aliancaviva.com.br",
 }
 LOPES_NT = "https://www.lopesnovatijuca.com.br"
-SITES_RIO = {**INFORCE_SITES, "Lopes Nova Tijuca": LOPES_NT, "Lessa Imóveis": "https://www.lessaimoveis.com.br"}
+SITES_RIO = {**INFORCE_SITES, "Lopes Nova Tijuca": LOPES_NT, "Lessa Imóveis": "https://www.lessaimoveis.com.br",
+             "Notini": "https://notini.com.br"}
 NOMES_BAIRRO = {"tijuca": "Tijuca", "maracana": "Maracanã", "vila-isabel": "Vila Isabel", "grajau": "Grajaú",
                 "andarai": "Andaraí", "praca-da-bandeira": "Praça da Bandeira", "rio-comprido": "Rio Comprido",
                 "estacio": "Estácio", "alto-da-boa-vista": "Alto da Boa Vista", "laranjeiras": "Laranjeiras",
@@ -1213,7 +1214,10 @@ def lopes_item(h, url):
         it["lat"], it["lng"], it["aprox"] = num(geo["latitude"]), num(geo["longitude"]), False
     return it
 
-def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo, get=None, rever_h=None):
+class SiteRecusou(Exception):
+    """O site respondeu com bloqueio (CAPTCHA, 403, 429...): a leitura para na hora, sem insistir nem contornar."""
+
+def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo, get=None, rever_h=None, limite=None, pausa=(0.35, 0.7)):
     """Lê as páginas novas e as vencidas de um site. Devolve (nome, o que mudou, lidas, erro)."""
     agora_t = agora()
     novo = {}
@@ -1229,7 +1233,7 @@ def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo, get=None, r
                   key=lambda u: (guardado.get(u, {}).get("t") or "", urls.get(u, guardado.get(u, {}).get("p", 1)), u))
     lidas = falhas = 0
     i = 0
-    limite = IMOBRIO_POR_SITE_TUDO if tudo else IMOBRIO_POR_SITE
+    limite = limite or (IMOBRIO_POR_SITE_TUDO if tudo else IMOBRIO_POR_SITE)
     while i < len(fila) and lidas < limite:
         u = fila[i]; i += 1
         try:
@@ -1237,6 +1241,9 @@ def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo, get=None, r
             it = parser(h, u)
             novo[u] = {"site": nome, "t": iso(agora_t), "it": it, "p": urls.get(u, 1)}
             falhas = 0
+        except SiteRecusou:
+            log(f"Imobiliárias Rio: {nome} recusou a leitura (bloqueio do site); parei por aqui, sem insistir")
+            falhas = 5
         except urllib.error.HTTPError as e:
             if e.code in (404, 410):
                 novo[u] = {"site": nome, "t": iso(agora_t), "it": None, "p": urls.get(u, 1)}
@@ -1247,7 +1254,7 @@ def _ler_site_rio(nome, urls, parser, guardado, tudo, mapa_completo, get=None, r
         lidas += 1
         if falhas >= 5:   # o site parou de responder: tenta na próxima
             break
-        time.sleep(random.uniform(0.35, 0.7))
+        time.sleep(random.uniform(*pausa))
     # o que ainda não foi lido fica anotado para as próximas rodadas
     for u in fila[i:]:
         if u not in guardado:
@@ -1412,6 +1419,69 @@ def atualizar_lessa(guardado):
     log(f"Imobiliárias Rio: Lessa Imóveis: {total} anúncios lidos" + (f"; falharam {falhas}" if falhas else ""))
     return total, falhas
 
+# ---------------- Notini (Rio, só venda: Tijuca, Grajaú, Maracanã etc.) ----------------
+# Site da plataforma Praedium. O robots.txt só fecha /busca-imoveis.html (e alguns robôs de SEO pelo nome); a lista
+# /imoveis/a-venda e a página de cada imóvel ficam abertas. São poucos anúncios (~45): lê a lista para saber os endereços
+# e a página de cada imóvel (condomínio e IPTU só aparecem nela), relendo a cada 7 dias como as outras imobiliárias do Rio.
+NOTINI = "https://notini.com.br"
+
+NOTINI_POR_RODADA = 12      # páginas de imóvel lidas por rodada (o resto fica na fila para as próximas)
+NOTINI_PAUSA = (3.0, 5.0)   # o site tem barreira anti-robô (AWS WAF) que disparou com ~90 leituras em poucos minutos
+
+def _notini_get(url):
+    try:
+        return _get_html(url)
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403, 405, 429) or "captcha" in str(e.headers.get("x-amzn-waf-action") or "").lower():
+            raise SiteRecusou(f"HTTP {e.code}")
+        raise
+
+def notini_urls():
+    urls = {}
+    for pg in range(1, 16):
+        h = _notini_get(f"{NOTINI}/imoveis/a-venda?ordernar-por=mais-recentes" + (f"&pagina={pg}" if pg > 1 else ""))
+        novos = [NOTINI + a for a in dict.fromkeys(re.findall(r'href="(/imovel/[^"#?]+)"', h)) if NOTINI + a not in urls]
+        if not novos:
+            break
+        urls.update({u: 1 for u in novos})
+        time.sleep(random.uniform(*NOTINI_PAUSA))
+    return urls
+
+def notini_item(h, url):
+    import html
+    L = _linhas(h)
+    cab = next((i for i, l in enumerate(L) if re.match(r"\w+(?: \w+)* à Venda com ", l)), None)
+    if cab is None:
+        return None   # página sem anúncio (retirado)
+    titulo = L[cab]
+    tipo = tipo_imovel(titulo.split(" à Venda")[0])
+    preco = _brl(next((l for l in L[cab:cab + 4] if l.startswith("por R$")), "").replace("por ", ""))
+    local = L[cab + 2] if cab + 2 < len(L) else ""
+    rua, _, resto = local.rpartition(" - ") if " - " in local else ("", "", local)
+    bairro = resto.split(",")[0].strip()
+    if not tipo or not preco or not bairro:
+        return None
+    def n(rot, de=titulo):
+        m = re.search(rf"(\d+) {rot}", de)
+        return int(m.group(1)) if m else 0
+    area = re.search(r"^([\d.]+(?:,\d+)?) m² Área útil", "\n".join(L), re.M) or re.search(r"(\d+(?:,\d+)?)m²", titulo)
+    cod = re.search(r"-id-(\d+)$", url)
+    desc = []
+    for i, l in enumerate(L):
+        if l.startswith("Somatória da área"):
+            for x in L[i + 1:]:
+                if re.match(r"(Quer mais informações|Bem estar|Segurança|Lazer e natureza|Infraestrutura|Compartilhe)", x):
+                    break
+                desc.append(x)
+            break
+    fotos = list(dict.fromkeys(re.findall(r"https://cdn3\.praedium\.com\.br/\d+\w+/\d+/\w+_md\.jpg", h)))[:MAX_FOTOS]
+    it = _item_rio("Notini", cod.group(1) if cod else _slug(url[-20:]), url, True, preco, tipo=tipo, bairro=bairro, endereco=rua.strip(),
+                   condominio=_brl(_depois(L, "Condomínio")), iptu=round(_brl(_depois(L, "IPTU"))),
+                   area=num((area.group(1) if area else "0").replace(".", "").replace(",", ".")),
+                   quartos=n("quartos?"), banheiros=n("banheiros?"), vagas=n("vagas?"), fotos=fotos,
+                   descricao=html.unescape("\n".join(desc))[:3000], titulo=f"{tipo} em {bairro}"[:140])
+    return it
+
 def atualizar_imob_rio(tudo=False):
     """Atualiza o que se sabe das imobiliárias do Rio. Devolve a lista de sites que falharam."""
     from concurrent.futures import ThreadPoolExecutor
@@ -1426,20 +1496,28 @@ def atualizar_imob_rio(tudo=False):
                     urls[u] = 1 if d["venda"] else 0
             if not urls:
                 raise RuntimeError("mapa vazio")
-            planos.append((nome, urls, lambda h, u, n=nome: inforce_item(h, n, u), True))
+            planos.append((nome, urls, lambda h, u, n=nome: inforce_item(h, n, u), True, {}))
         except Exception as e:
             log(f"Imobiliárias Rio: {nome} sem mapa do site: {repr(e)[:80]}"); falhas.append(nome)
     try:
         urls = {u: 1 for u in _locs(LOPES_NT + "/property-sitemap1.xml") if "/imovel/" in u}
         if not urls:
             raise RuntimeError("mapa vazio")
-        planos.append(("Lopes Nova Tijuca", urls, lopes_item, True))
+        planos.append(("Lopes Nova Tijuca", urls, lopes_item, True, {}))
     except Exception as e:
         log(f"Imobiliárias Rio: Lopes Nova Tijuca sem mapa do site: {repr(e)[:80]}"); falhas.append("Lopes Nova Tijuca")
 
+    try:
+        urls = notini_urls()
+        if not urls:
+            raise RuntimeError("lista vazia")
+        planos.append(("Notini", urls, notini_item, True, {"get": _notini_get, "limite": NOTINI_POR_RODADA, "pausa": NOTINI_PAUSA}))
+    except Exception as e:
+        log(f"Imobiliárias Rio: Notini sem lista do site: {repr(e)[:80]}"); falhas.append("Notini")
+
     with ThreadPoolExecutor(len(planos) or 1) as p:   # um site por linha de execução, cada um no seu ritmo
-        resultados = list(p.map(lambda q: _ler_site_rio(q[0], q[1], q[2], guardado, tudo, q[3]), planos))
-    for (nome, urls, _, completo), (_, novo, lidas, erro) in zip(planos, resultados):
+        resultados = list(p.map(lambda q: _ler_site_rio(q[0], q[1], q[2], guardado, tudo, q[3], **q[4]), planos))
+    for (nome, urls, _, completo, _x), (_, novo, lidas, erro) in zip(planos, resultados):
         if completo:   # o mapa lista tudo: o que saiu dele saiu do ar
             for u in [u for u, g in guardado.items() if g.get("site") == nome and u not in urls]:
                 del guardado[u]
@@ -2835,6 +2913,7 @@ REGRAS_SITES = {
     "olx-tijuca-aluguel": {"fonte": "OLX", "neg": "aluguel", "bairros": ["tijuca"]},
     "selfspin-aluguel": {"quem": "Self Spin", "neg": "aluguel"},
     "lessa-venda": {"quem": "Lessa Imóveis", "neg": "venda"},
+    "notini-venda": {"quem": "Notini", "neg": "venda"},
 }
 # imobiliárias Midas (lidas no PC): os links da aba Sites são da Tijuca
 for _n, _u in MIDAS_SITES.items():
