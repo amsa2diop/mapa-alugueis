@@ -341,7 +341,8 @@ body.com-amp{overflow:hidden}
 .card.aberto .preco b{color:var(--ink2)}
 .info,.pop .corpo{container-type:inline-size}
 .barra{display:flex;align-items:center;gap:6px;margin-top:10px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.pop .barra{padding-bottom:0;border-bottom:none}
+.pop .barra{padding-bottom:0;border-bottom:none;flex-wrap:wrap;row-gap:6px}
+.leaflet-popup-content{overflow-x:hidden}
 /* botões do balão ficam sempre à vista, mesmo com o texto rolando */
 .pop .barra{position:sticky;bottom:0;z-index:2;background:var(--bg);margin:0 -14px -14px;padding:8px 14px 10px;box-shadow:0 -6px 10px -8px rgba(0,0,0,.25)}
 .pop-largo .pop .barra{margin:0 -18px -16px;padding:8px 18px 12px}
@@ -374,7 +375,7 @@ body.com-amp{overflow:hidden}
 
 /* ---------- mapa ---------- */
 .leaflet-popup-content-wrapper{border-radius:14px;padding:0;background:var(--bg);color:var(--ink);box-shadow:0 0 0 1px var(--line),0 8px 24px rgba(0,0,0,.12)}
-.leaflet-popup-content{margin:0;width:280px!important;font:inherit;max-height:var(--pop-max,70vh);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;border-radius:14px}
+.leaflet-popup-content{margin:0;width:280px!important;font:inherit;max-height:var(--pop-max,none);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;border-radius:14px}
 .pop-largo .leaflet-popup-content{width:540px!important}
 .pop-largo .pop .carr{aspect-ratio:16/10}
 .pop .duas{display:contents}
@@ -1997,20 +1998,38 @@ function soltarUltimo(){
 }
 camadaPinos.on('unspiderfied', () => setTimeout(soltarUltimo, 300));
 // redesenha só a etiqueta de um anúncio, sem refazer o mapa nem fechar o balão
-// o balão abre sem mexer o mapa: em cima do pino se couber; senão embaixo; perto da borda, desliza para o lado;
-// se não couber nem em cima nem embaixo, ganha rolagem por dentro
+// o balão abre sem mexer o mapa e mostra o anúncio inteiro sempre que a tela deixa:
+// 1) em cima do pino, se couber inteiro; 2) embaixo, se couber inteiro; 3) ao lado do pino, usando a altura toda
+// do mapa; 4) sem espaço ao lado (celular), por cima do mapa com a altura toda. Só ganha rolagem por dentro
+// quando o anúncio é mais alto que o próprio mapa.
 function encaixarPopup(p){
   const c = p && p._container; if (!c || !p._map || !p.isOpen()) return;
-  const tam = mapa.getSize(), pt = mapa.latLngToContainerPoint(p.getLatLng()), marg = 10, pino = 14;
+  const tam = mapa.getSize(), pt = mapa.latLngToContainerPoint(p.getLatLng()), marg = 10, pino = 14, ANC = 12;
   p.options.offset = L.point(0, 7); p.options.maxHeight = null; p.update();
-  const cima = pt.y - pino - POP_TOPO, baixo = tam.y - pt.y - pino - marg;
+  const topo = POP_TOPO, faixa = tam.y - topo - marg - 10;   // altura útil do mapa (abaixo da barra de cima)
   let h = c.offsetHeight; const w = c.offsetWidth;
-  const embaixo = h > cima && baixo > cima, cabe = (embaixo ? baixo : cima) - 8;
-  if (h > cabe) { p.options.maxHeight = Math.max(140, cabe - 24); p.update(); h = c.offsetHeight; }
-  let dx = 0; const esq = pt.x - w / 2, dir = pt.x + w / 2;
-  if (esq < marg) dx = marg - esq; else if (dir > tam.x - marg) dx = tam.x - marg - dir;
-  p.options.offset = L.point(dx, embaixo ? h + 26 : 7); p.update();
-  c.classList.toggle('pop-abaixo', embaixo);
+  const cima = pt.y - pino - topo, baixo = tam.y - pt.y - pino - marg;
+  const dirLivre = tam.x - pt.x - 24 - marg, esqLivre = pt.x - 24 - marg;
+  const lado = (x) => { let dx = 0; const e = x - w / 2, d = x + w / 2; if (e < marg) dx = marg - e; else if (d > tam.x - marg) dx = tam.x - marg - d; return dx; };
+  let modo, dx = 0, oy;
+  if (h <= cima) { modo = 'cima'; dx = lado(pt.x); oy = 7; }
+  else if (h <= baixo) { modo = 'baixo'; dx = lado(pt.x); oy = h + 2 * ANC + 2; }
+  else {
+    if (h > faixa) { p.options.maxHeight = Math.max(160, faixa); p.update(); h = c.offsetHeight; }
+    const T = Math.min(Math.max(topo + 10, pt.y - h / 2), tam.y - marg - h);   // topo do balão, centrado no pino
+    if (dirLivre >= w || esqLivre >= w) {
+      modo = 'lado';
+      const esq = dirLivre >= w ? pt.x + 24 : pt.x - 24 - w;   // canto esquerdo do balão
+      dx = esq + w / 2 - pt.x;
+    } else {
+      // por cima do mapa: deixa livre a faixa da direita (zoom e localização ficam numa camada acima do balão)
+      modo = 'cobre'; const dirMax = tam.x - 54, esqMin = marg;
+      let esq = Math.max(esqMin, Math.min(pt.x - w / 2, dirMax - w)); dx = esq + w / 2 - pt.x;
+    }
+    oy = T + h - pt.y + ANC;
+  }
+  p.options.offset = L.point(dx, oy); p.update();
+  c.classList.toggle('pop-abaixo', modo !== 'cima');
   const tip = c.querySelector('.leaflet-popup-tip-container'); if (tip) tip.style.marginLeft = (-20 - dx) + 'px';
 }
 mapa.on('zoomend', () => { const p = mapa._popup; if (p && p.isOpen()) encaixarPopup(p); });
