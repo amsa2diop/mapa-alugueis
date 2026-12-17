@@ -1098,10 +1098,11 @@ def coletar_lopes(neg, bairros=None, pausa=(1.2, 2.2), max_paginas=220):
     caminho = "venda" if neg == "venda" else "aluguel"
     itens, paginas, recusou = {}, 0, False
     class _Chega(Exception): pass
-    def ler(base):
+    def ler(base, P=None):
         nonlocal paginas
-        if paginas >= max_paginas: raise _Chega()
-        P = _lopes_busca(base); paginas += 1
+        if P is None:
+            if paginas >= max_paginas: raise _Chega()
+            P = _lopes_busca(base); paginas += 1
         if not P: return 0
         total, n = P.get("totalElements") or 0, max(1, P.get("totalPages") or 1)
         lista = list(P.get("content") or [])
@@ -1116,7 +1117,22 @@ def coletar_lopes(neg, bairros=None, pausa=(1.2, 2.2), max_paginas=220):
                 itens[it["id"]] = it
         return total
     try:
-        for cid, lista in sorted((bairros or BAIRROS_BUSCA).items()):
+        alvo = sorted((bairros or BAIRROS_BUSCA).items())
+        if neg != "venda":
+            # aluguel: a cidade inteira costuma caber nas 20 páginas (dez/2026: Rio 157, Niterói 140 anúncios);
+            # ler por cidade gasta ~7 páginas em vez de uma por bairro. O perímetro é aplicado depois, na geração do site.
+            resto = []
+            for cid, lista in alvo:
+                base = f"{LOPES}/busca/{caminho}/br/rj/{cid}"
+                P = _lopes_busca(base); paginas += 1
+                if P and (P.get("totalElements") or 0) <= LOPES_TETO:
+                    if P.get("totalElements"):
+                        ler(base, P)
+                else:
+                    resto.append((cid, lista))
+                time.sleep(random.uniform(*pausa))
+            alvo = resto
+        for cid, lista in alvo:
             for b in lista:
                 if paginas >= max_paginas: raise _Chega()
                 base = f"{LOPES}/busca/{caminho}/br/rj/{cid}/{b}"
@@ -1124,7 +1140,7 @@ def coletar_lopes(neg, bairros=None, pausa=(1.2, 2.2), max_paginas=220):
                 if not P or not P.get("totalElements"):
                     continue
                 if P["totalElements"] <= LOPES_TETO:
-                    ler(base); continue
+                    ler(base, P); continue
                 for tp in LOPES_TIPOS:   # grande demais: por tipo; e por quartos se ainda passar do teto
                     time.sleep(random.uniform(*pausa))
                     bt = f"{base}/tipo/{tp}"
@@ -1132,7 +1148,7 @@ def coletar_lopes(neg, bairros=None, pausa=(1.2, 2.2), max_paginas=220):
                     if not Pt or not Pt.get("totalElements"):
                         continue
                     if Pt["totalElements"] <= LOPES_TETO:
-                        ler(bt)
+                        ler(bt, Pt)
                     else:
                         for q in (1, 2, 3, 4):
                             time.sleep(random.uniform(*pausa)); ler(f"{bt}?quartos={q}")
@@ -1387,6 +1403,17 @@ NOMES_NITEROI = {"inga": "Ingá", "sao-domingos": "São Domingos", "icarai": "Ic
                  "gragoata": "Gragoatá", "sao-francisco": "São Francisco", "charitas": "Charitas", "santa-rosa": "Santa Rosa",
                  "pe-pequeno": "Pé Pequeno", "vital-brazil": "Vital Brazil", "fonseca": "Fonseca", "largo-da-batalha": "Largo da Batalha"}
 ATTRIA_PAGINAS_MAX = 60
+# A data de publicação só aparece na página do anúncio ("Publicação no Attria: 07/12/2026"). Amostra de dez/2026:
+# o aluguel é quase todo recente, mas na venda há anúncios de 2022 a 2025 ainda no ar. Lemos a data uma vez por
+# anúncio (no máximo ATTRIA_DATAS_POR_RODADA por rodada) e o site deixa de fora os mais velhos que ATTRIA_IDADE_MAX dias.
+ATTRIA_DATAS_POR_RODADA = 300
+ATTRIA_IDADE_MAX = {"aluguel": 180, "venda": 365}
+
+def attria_publicacao(url):
+    """Data de publicação (ISO) lida no fim da página do anúncio, ou "" se não achar."""
+    h = _get_html(url)
+    m = re.search(r"Publica\w+ no Attria:</span>\s*(\d\d)/(\d\d)/(\d{4})", h)
+    return iso(datetime(int(m[3]), int(m[2]), int(m[1]), 12, tzinfo=timezone.utc)) if m else ""
 
 def attria_cartoes(h, neg, bairro, cidade):
     itens = []
@@ -1423,7 +1450,7 @@ def attria_cartoes(h, neg, bairro, cidade):
 
 def atualizar_attria(guardado):
     """Lê as páginas de bairro do perímetro (venda e aluguel). Devolve (quantos anúncios, grupos que falharam)."""
-    agora_t, vistos, falhas, total = iso(agora()), set(), [], 0
+    agora_t, vistos, falhas, total, datas = iso(agora()), set(), [], 0, 0
     for cid, lista in sorted(BAIRROS_BUSCA.items()):
         cidade = CIDADE_NOME.get(cid, cid)
         for b in lista:
@@ -1456,9 +1483,23 @@ def atualizar_attria(guardado):
                     del guardado[u]
                 for u, it in novos.items():
                     antigo = guardado.get(u) or {}
-                    guardado[u] = {"site": "Attria", "t": agora_t, "it": it, "p": 1 if neg == "venda" else 0, "g": grupo, "d": antigo.get("d") or agora_t}
+                    pub = antigo.get("pub") or ""
+                    if not pub and datas < ATTRIA_DATAS_POR_RODADA:
+                        datas += 1
+                        try:
+                            pub = attria_publicacao(u) or "?"
+                        except urllib.error.HTTPError as e:
+                            pub = "?" if e.code == 404 else ""
+                        except Exception:
+                            pub = ""
+                        time.sleep(random.uniform(0.8, 1.5))
+                    if pub and pub != "?":
+                        it["criado"] = pub
+                    guardado[u] = {"site": "Attria", "t": agora_t, "it": it, "p": 1 if neg == "venda" else 0, "g": grupo,
+                                   "d": antigo.get("d") or agora_t, **({"pub": pub} if pub else {})}
                 total += len(novos)
-    log(f"Imobiliárias Rio: Attria: {total} anúncios lidos" + (f"; falharam {len(falhas)} grupos" if falhas else ""))
+    log(f"Imobiliárias Rio: Attria: {total} anúncios lidos, {datas} datas de publicação lidas"
+        + (f"; falharam {len(falhas)} grupos" if falhas else ""))
     return total, falhas
 
 # ---------------- Lessa Imóveis (Niterói) ----------------
@@ -2091,6 +2132,12 @@ def itens_imob_rio(venda):
         it = dict(it)
         if (it.get("neg") == "venda") != venda:
             continue
+        if g["site"] == "Attria" and it.get("criado"):   # anúncio velho no portal: provavelmente esquecido no ar
+            try:
+                if agora() - datetime.fromisoformat(it["criado"]) > timedelta(days=ATTRIA_IDADE_MAX["venda" if venda else "aluguel"]):
+                    continue
+            except ValueError:
+                pass
         # sem data de publicação, o que veio na primeira carga do site não conta como "novo"
         if not it.get("criado") and datetime.fromisoformat(g["d"]) - datetime.fromisoformat(inicio[g["site"]]) < timedelta(hours=48):
             it["inicial"] = True
@@ -3596,7 +3643,23 @@ def gerar_site(estado, meta):
     log(f"Venda no site: {len(venda)}")
     SITE.mkdir(exist_ok=True)
     (SITE / "busca.json").write_text(json.dumps(busca, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    payload = {"gerado": iso(t), "perimetro_t": PERIM_T, "filtros": {"total_max": TOTAL_MAX, "area_min": AREA_MIN},
+    # o que a coleta cobre, para a página explicar a quem chega (amigos usam o mapa sem saber do perímetro)
+    cobertura = {"areas": [], "bairros": {}}
+    try:
+        from collections import Counter
+        for f in (perim or {}).get("features") or []:
+            g = f.get("geometry") or {}
+            polis = [g["coordinates"]] if g.get("type") == "Polygon" else g.get("coordinates", []) if g.get("type") == "MultiPolygon" else []
+            for poli in polis:
+                cobertura["areas"].append([[round(y, 4), round(x, 4)] for x, y in poli[0]])
+        cont = Counter((CIDADE_NOME.get("niteroi") if sem_acento(v.get("cidade")) == "niteroi" else "Rio de Janeiro", (v.get("bairro") or "").strip())
+                       for v in list(lista) + list(brutos_v) if v.get("bairro") and sem_acento(v.get("cidade")) in CIDADES_OK)
+        for (cid, b), n in cont.most_common():
+            if n >= 30:   # menos que isso é ponto de borda ou bairro escrito errado
+                cobertura["bairros"].setdefault(cid, []).append(b)
+    except Exception as e:
+        log("Cobertura: falhou:", repr(e)[:150])
+    payload = {"gerado": iso(t), "perimetro_t": PERIM_T, "cobertura": cobertura, "filtros": {"total_max": TOTAL_MAX, "area_min": AREA_MIN},
                "margens": {"exato": MARGEM_EXATO, "aprox": MARGEM_APROX, "padrao": MARGEM_APROX_PADRAO},
                "fontes": meta.get("fontes", {}), "anuncios": enxuto, "bancarios": meta.get("bancarios") or []}
     (SITE / "dados.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
