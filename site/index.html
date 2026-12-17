@@ -711,9 +711,9 @@ dialog p{font-size:13px;color:var(--ink2)}
 
 <dialog id="dlgCob">
   <h2>Onde o mapa busca anúncios</h2>
-  <p>A coleta não cobre a cidade inteira: ela lê os sites e guarda só o que cai <b>dentro da área tracejada no mapa</b>. Fora dela o mapa fica vazio de propósito, mesmo que os sites tenham anúncios.</p>
+  <p>A coleta não cobre a cidade inteira: ela lê os sites e guarda só os anúncios <b>destes bairros</b> (pelo bairro informado no anúncio) ou que caem <b>dentro da área tracejada no mapa</b>. Fora disso o mapa fica vazio de propósito, mesmo que os sites tenham anúncios.</p>
   <div id="cobLista" class="cob-lista"></div>
-  <p class="cob-nota">Bairros de borda (como Santa Rosa, em Niterói) aparecem só na parte que entra na área. Quer outro bairro, como o Fonseca? Peça para a Amsa incluir: a coleta passa a buscar lá a partir da atualização seguinte.</p>
+  <p class="cob-nota">Quer outro bairro? Peça para a Amsa incluir: a coleta passa a buscar lá a partir da atualização seguinte.</p>
   <div class="botoes"><button class="botao" id="btCobVer">Ver a área no mapa</button><button class="botao prim" id="btCobOk">Entendi</button></div>
 </dialog>
 
@@ -2126,9 +2126,9 @@ function pintarCobertura(){
     areas.forEach(a => L.polygon(a, {color:cor, weight:1.6, dashArray:'5 6', fillOpacity:0, interactive:false}).addTo(camadaCob));
     if (!mapa.hasLayer(camadaCob)) camadaCob.addTo(mapa);
   }
-  const b = c.bairros || {};
-  $('#cobLista').innerHTML = Object.keys(b).length ? Object.entries(b).map(([cid, l]) =>
-    `<b>${esc(cid)}</b>${l.map(esc).join(', ')}`).join('') : '';
+  const b = c.bairros || {}, ex = c.extras || {};
+  $('#cobLista').innerHTML = Object.entries(b).map(([cid, l]) => `<b>${esc(cid)}</b>${l.map(esc).join(', ')}`).join('')
+    + (Object.keys(ex).length ? `<p class="cob-nota" style="margin-top:10px">Também entra o que cai nas áreas tracejadas: ${Object.entries(ex).map(([cid, l]) => esc(l.join(', ')) + ' (' + esc(cid) + ')').join('; ')}.</p>` : '');
   if (areas.length && !LS.get('cob_vista', 0)) { LS.set('cob_vista', 1); $('#dlgCob').showModal(); }
 }
 $('#btCob').onclick = () => $('#dlgCob').showModal();

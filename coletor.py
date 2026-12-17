@@ -639,12 +639,21 @@ def coletar_olx(varredura=False, detalhados=frozenset()):
     return itens, bloqueado
 
 # ---------------- bairros do perímetro (para fontes que buscam por bairro) ----------------
-BAIRROS_BUSCA = {
-    "rio-de-janeiro": ["tijuca", "praca-da-bandeira", "maracana", "rio-comprido", "estacio", "cidade-nova", "centro",
-                       "lapa", "santa-teresa", "gloria", "catete", "flamengo", "laranjeiras", "cosme-velho", "botafogo",
-                       "humaita", "urca", "leme", "copacabana", "ipanema", "leblon", "lagoa", "jardim-botanico"],
-    "niteroi": ["centro", "inga", "sao-domingos", "icarai", "boa-viagem", "gragoata"],
+# ESCOPO_BAIRROS: os bairros escolhidos pela Amsa (17/12/2026). Entram INTEIROS, pelo nome do bairro do anúncio,
+# mesmo fora das áreas desenhadas (vários sites informam o bairro com mais precisão do que a coordenada).
+# As áreas desenhadas no mapa continuam somando: o que cai dentro delas também entra.
+ESCOPO_BAIRROS = {
+    "rio-de-janeiro": ["tijuca", "praca-da-bandeira", "maracana", "grajau", "vila-isabel", "andarai", "fatima",
+                       "santa-teresa", "catete", "gloria", "flamengo", "laranjeiras", "botafogo", "copacabana"],
+    "niteroi": ["santa-rosa", "fonseca", "sao-domingos", "inga", "centro", "icarai", "sao-francisco", "boa-viagem", "gragoata"],
 }
+_ALIAS_BAIRRO = {"bairro de fatima": "fatima", "bota fogo": "botafogo"}
+def _bkey(b):
+    k = re.sub(r"[^a-z0-9 ]+", " ", sem_acento(b)).strip()
+    k = re.sub(r"\s+", " ", k)
+    return _ALIAS_BAIRRO.get(k, k)
+ESCOPO_SET = {cid: {_bkey(b.replace("-", " ")) for b in l} for cid, l in ESCOPO_BAIRROS.items()}
+BAIRROS_BUSCA = {k: list(v) for k, v in ESCOPO_BAIRROS.items()}
 CIDADE_NOME = {"rio-de-janeiro": "Rio de Janeiro", "niteroi": "Niterói"}
 BAIRROS_BUSCA_FIXOS = {k: list(v) for k, v in BAIRROS_BUSCA.items()}
 
@@ -1199,7 +1208,9 @@ def coletar_selfspin():
     pontos = _next_data(f"{SELFSPIN}/imoveis/para-alugar/niteroi-rj").get("locations") or []
     alvo = [p for p in pontos if num(p.get("imv_preco_locacao")) and num(p["imv_preco_locacao"]) <= TOTAL_MAX
             and (p.get("imv_location") or {}).get("lat")
-            and no_perimetro(p["imv_location"]["lat"], p["imv_location"]["lng"], perim)]
+            and (no_perimetro(p["imv_location"]["lat"], p["imv_location"]["lng"], perim)
+                 or no_escopo({"cidade": "Niterói", "bairro": (p.get("imv_location") or {}).get("bairro") or p.get("bairro") or "",
+                               "lat": p["imv_location"]["lat"], "lng": p["imv_location"]["lng"]}))]
     itens = []
     for p in alvo:
         try:
@@ -1232,7 +1243,7 @@ NOMES_BAIRRO = {"tijuca": "Tijuca", "maracana": "Maracanã", "vila-isabel": "Vil
                 "andarai": "Andaraí", "praca-da-bandeira": "Praça da Bandeira", "rio-comprido": "Rio Comprido",
                 "estacio": "Estácio", "alto-da-boa-vista": "Alto da Boa Vista", "laranjeiras": "Laranjeiras",
                 "cosme-velho": "Cosme Velho", "botafogo": "Botafogo", "flamengo": "Flamengo", "gloria": "Glória",
-                "catete": "Catete"}
+                "catete": "Catete", "fatima": "Fátima", "santa-teresa": "Santa Teresa", "copacabana": "Copacabana"}
 AREA_RIO = list(NOMES_BAIRRO)
 AREA_NOMES = {b.replace("-", " ") for b in AREA_RIO}
 _RESIDENCIAL = r"(apartamento|cobertura|casa|casa-de-vila|casa-em-condominio|studio|loft|flat|kitnet-conjugado|kitnet|conjugado)"
@@ -1406,14 +1417,16 @@ ATTRIA_PAGINAS_MAX = 60
 # A data de publicação só aparece na página do anúncio ("Publicação no Attria: 07/12/2026"). Amostra de dez/2026:
 # o aluguel é quase todo recente, mas na venda há anúncios de 2022 a 2025 ainda no ar. Lemos a data uma vez por
 # anúncio (no máximo ATTRIA_DATAS_POR_RODADA por rodada) e o site deixa de fora os mais velhos que ATTRIA_IDADE_MAX dias.
-ATTRIA_DATAS_POR_RODADA = 300
+ATTRIA_DATAS_POR_RODADA = 400
 ATTRIA_IDADE_MAX = {"aluguel": 180, "venda": 365}
 
-def attria_publicacao(url):
-    """Data de publicação (ISO) lida no fim da página do anúncio, ou "" se não achar."""
+def attria_detalhe(url):
+    """Da página do anúncio: data de publicação (ISO, "" se não achar) e todas as fotos (a lista de bairro só traz a capa)."""
     h = _get_html(url)
     m = re.search(r"Publica\w+ no Attria:</span>\s*(\d\d)/(\d\d)/(\d{4})", h)
-    return iso(datetime(int(m[3]), int(m[2]), int(m[1]), 12, tzinfo=timezone.utc)) if m else ""
+    pub = iso(datetime(int(m[3]), int(m[2]), int(m[1]), 12, tzinfo=timezone.utc)) if m else ""
+    fotos = list(dict.fromkeys(re.findall(r'https://images\.attria\.com\.br/[^"\'\s>)]+/rs:fill:730:549/[^"\'\s>)]+', h)))
+    return pub, fotos[:MAX_FOTOS]
 
 def attria_cartoes(h, neg, bairro, cidade):
     itens = []
@@ -1483,11 +1496,12 @@ def atualizar_attria(guardado):
                     del guardado[u]
                 for u, it in novos.items():
                     antigo = guardado.get(u) or {}
-                    pub = antigo.get("pub") or ""
+                    pub, fotos = antigo.get("pub") or "", antigo.get("fotos") or []
                     if not pub and datas < ATTRIA_DATAS_POR_RODADA:
                         datas += 1
                         try:
-                            pub = attria_publicacao(u) or "?"
+                            pub, fotos = attria_detalhe(u)
+                            pub = pub or "?"
                         except urllib.error.HTTPError as e:
                             pub = "?" if e.code == 404 else ""
                         except Exception:
@@ -1495,8 +1509,10 @@ def atualizar_attria(guardado):
                         time.sleep(random.uniform(0.8, 1.5))
                     if pub and pub != "?":
                         it["criado"] = pub
+                    if len(fotos) > len(it.get("fotos") or []):
+                        it["fotos"] = fotos
                     guardado[u] = {"site": "Attria", "t": agora_t, "it": it, "p": 1 if neg == "venda" else 0, "g": grupo,
-                                   "d": antigo.get("d") or agora_t, **({"pub": pub} if pub else {})}
+                                   "d": antigo.get("d") or agora_t, **({"pub": pub} if pub else {}), **({"fotos": fotos} if fotos else {})}
                 total += len(novos)
     log(f"Imobiliárias Rio: Attria: {total} anúncios lidos, {datas} datas de publicação lidas"
         + (f"; falharam {len(falhas)} grupos" if falhas else ""))
@@ -2002,7 +2018,14 @@ def miguez_cartoes(h):
         itens[u] = it
     return (int(tot.group(1)) if tot else len(itens)), itens
 
-def miguez_ler():
+MIGUEZ_FOTOS_POR_RODADA = 150
+
+def miguez_fotos(url):
+    """Galeria da página do imóvel (a lista de busca só traz a capa)."""
+    h = _get_pc(url)
+    return list(dict.fromkeys(re.findall(r'<a href="(https://img\.apresenta\.me/[^"]+)" thumb=', h)))[:MAX_FOTOS]
+
+def miguez_ler(guardado=None):
     base = PC_SITES["Miguez"]
     locs = re.findall(r"<loc>\s*(.*?)\s*</loc>", _get_pc(base + "/sitemap/locations.xml"))
     buscas = sorted({(m.group(1), m.group(2)) for m in (re.search(r"/imoveis/(venda|aluguel)/[a-z-]+/rio-de-janeiro/bairro-([a-z-]+)$", u) for u in locs)
@@ -2018,12 +2041,45 @@ def miguez_ler():
             achados.update(itens)
     for neg, slug in buscas:
         faixa(neg, slug, 0, VENDA_MAX if neg == "venda" else PC_ALUGUEL_MAX)
+    # fotos: as já lidas vêm do guardado; as que faltam, da página do imóvel (no máximo MIGUEZ_FOTOS_POR_RODADA por rodada)
+    velho = {u: g.get("it") or {} for u, g in (guardado or {}).items() if g.get("site") == "Miguez"}
+    lidas = 0
+    for u, it in achados.items():
+        old = velho.get(u) or {}
+        if len(old.get("fotos") or []) > len(it.get("fotos") or []):
+            it["fotos"] = old["fotos"]
+        if old.get("fotos_ok"):
+            it["fotos_ok"] = True
+        if len(it.get("fotos") or []) < 2 and not it.get("fotos_ok") and lidas < MIGUEZ_FOTOS_POR_RODADA:
+            lidas += 1
+            try:
+                _pausa()
+                f = miguez_fotos(u)
+                if len(f) > len(it.get("fotos") or []):
+                    it["fotos"] = f
+                it["fotos_ok"] = True
+            except Exception:
+                pass
+    log(f"Miguez: {lidas} galerias de fotos lidas")
     return achados
+
+def maisveloz_fotos(cod):
+    """Todas as fotos do imóvel. O site novo (React) só põe a capa no HTML e busca o resto em /public/, que o robots.txt
+    dele fecha; o site antigo da MaisVeloz (maisvelozimoveis.com, plataforma Midas, aberto a robôs) mostra todas."""
+    h = _get_pc(f"http://www.maisvelozimoveis.com/acessarlink/?codigo={cod}")
+    achadas = re.findall(r'https://[^"\'\s>]+?/imoveis/fotos/(\d+)/img/(\d+_G\d+)\.jpg', h)
+    if not achadas:
+        return []
+    from collections import Counter
+    imv = Counter(a for a, _ in achadas).most_common(1)[0][0]   # o imóvel da página (há outros nos "semelhantes")
+    base = re.search(r'(https://[^"\'\s>]+?/imoveis/fotos/)%s/img/' % imv, h).group(1)
+    return [f"{base}{imv}/img/{n}.jpg" for n in dict.fromkeys(n for a, n in achadas if a == imv)][:MAX_FOTOS]
 
 def maisveloz_ler(guardado):
     base = PC_SITES["MaisVeloz"]
     achados = {}
     velho = {u: g.get("it") for u, g in guardado.items() if g.get("site") == "MaisVeloz" and g.get("it")}
+    n_fotos = [0]   # páginas de fotos lidas nesta rodada (no máximo 150; o resto na próxima)
     for slug, bairro in NOMES_BAIRRO.items():
         p = 1
         while True:
@@ -2053,10 +2109,19 @@ def maisveloz_ler(guardado):
                                "fotos": [foto.group(1)] if foto else [], "sem_det": not txt}
                     except Exception:
                         old = {}
+                if len(old.get("fotos") or []) < 2 and not old.get("fotos_ok") and n_fotos[0] < 150:   # só a capa: busca as outras uma vez
+                    n_fotos[0] += 1
+                    try:
+                        _pausa()
+                        f = maisveloz_fotos(cod)
+                        old = dict(old, fotos=f if len(f) > len(old.get("fotos") or []) else old.get("fotos") or [], fotos_ok=True)
+                    except Exception:
+                        pass
                 it = _item_rio("MaisVeloz", cod, url, True, preco, tipo=tipo, bairro=bairro, endereco=old.get("endereco", ""),
                                area=num((a.group(1) if a else "0").replace(".", "").replace(",", ".")), quartos=int(q.group(1)) if q else 0,
                                fotos=old.get("fotos", []), descricao=old.get("descricao", ""), titulo=f"{tipo} em {bairro}")
                 if old.get("sem_det"): it["sem_det"] = True
+                if old.get("fotos_ok"): it["fotos_ok"] = True
                 achados[url] = it
             prox = re.search(r'href="/imoveis/regioes/rj/rio-de-janeiro/%s\?page=%d"' % (slug, p + 1), h)
             if not cards or not prox:
@@ -2106,7 +2171,7 @@ def atualizar_pc_outras(guardado, tudo=False, so=None):
         except Exception as e:
             falhas.append("Attria"); log(f"Attria: falhou {repr(e)[:150]}")
     if quer("CEMA"): por_busca("CEMA", cema_ler)
-    if quer("Miguez"): por_busca("Miguez", miguez_ler)
+    if quer("Miguez"): por_busca("Miguez", lambda: miguez_ler(guardado))
     if quer("MaisVeloz"): por_busca("MaisVeloz", lambda: maisveloz_ler(guardado))
     if quer("Lopes Enjoy"):
         por_pagina("Lopes Enjoy", PC_SITES["Lopes Enjoy"] + "/sitemap.xml",
@@ -2452,6 +2517,52 @@ def no_perimetro(lat, lng, perim, margem_m=400):
 
 PRIORIDADE = {"QuintoAndar": 0, "VivaReal": 1, "Chaves na Mão": 2, "Imobiliárias": 3, "Loft": 4, "Imovelweb": 5, "OLX": 6}
 BAIRROS_PERIM = {sem_acento(b.replace("-", " ")) for bs in BAIRROS_BUSCA.values() for b in bs}
+
+_CENTROS = None
+def _centro_bairro(bairro, cidade):
+    global _CENTROS
+    if _CENTROS is None:
+        _CENTROS = carregar(GEOCACHE, {})
+    return _CENTROS.get(f"{sem_acento(bairro)}|{sem_acento(cidade)}")
+
+def _cid(v):
+    c = sem_acento(v.get("cidade"))
+    return "niteroi" if c == "niteroi" else "rio-de-janeiro" if c == "rio de janeiro" else None
+
+def no_escopo(v):
+    """Bairro do anúncio está na lista escolhida (ESCOPO_BAIRROS). Se o anúncio tem coordenada exata a mais de
+    3,5 km do centro do bairro, o nome do bairro provavelmente está errado e não vale."""
+    cid = _cid(v)
+    if not cid or _bkey(v.get("bairro")) not in ESCOPO_SET.get(cid, ()):
+        return False
+    if v.get("lat") is not None and not v.get("aprox"):
+        c = _centro_bairro(v["bairro"], v.get("cidade"))
+        if c and ((v["lat"] - c[0]) ** 2 + ((v["lng"] - c[1]) * 0.92) ** 2) ** 0.5 > 3.5 / 111:
+            return False
+    return True
+
+def na_area(v, perim, margem=None):
+    """Escopo do mapa: bairro escolhido OU dentro de alguma área desenhada (com a folga de cada fonte)."""
+    if no_escopo(v):
+        return True
+    if v.get("lat") is None or v.get("lng") is None:
+        return not v.get("bairro") or sem_acento(v["bairro"]) in BAIRROS_PERIM
+    return no_perimetro(v["lat"], v["lng"], perim, margem_de(v) if margem is None else margem)
+
+def retangulos_escopo(perim, meia=0.016):
+    """Anéis (lng, lat) em volta do centro de cada bairro escolhido que não cai numa área desenhada,
+    para fontes que buscam por retângulo (QuintoAndar venda)."""
+    cache, aneis = carregar(GEOCACHE, {}), []
+    for cid, l in ESCOPO_BAIRROS.items():
+        for b in l:
+            nome = (NOMES_BAIRRO if cid == "rio-de-janeiro" else NOMES_NITEROI).get(b) or b.replace("-", " ").title()
+            c = geocodificar(nome, CIDADE_NOME[cid], cache)
+            if not c or no_perimetro(c[0], c[1], perim, 0):
+                continue
+            la, ln = c
+            aneis.append([[ln - meia, la - meia], [ln + meia, la - meia], [ln + meia, la + meia], [ln - meia, la + meia], [ln - meia, la - meia]])
+    salvar(GEOCACHE, cache)
+    return aneis
 
 def _ts(txt):
     try:
@@ -2898,7 +3009,11 @@ def _aneis(perim):
 
 def _qa_venda(perim):
     itens = {}
-    for anel in _aneis(perim):  # um retângulo por polígono (Rio e Niterói não viram um retângulo só com a baía no meio)
+    try:
+        extras = retangulos_escopo(perim)
+    except Exception as e:
+        extras = []; log("QuintoAndar venda: bairros fora das áreas falharam:", repr(e)[:120])
+    for anel in list(_aneis(perim)) + extras:  # um retângulo por polígono (Rio e Niterói não viram um retângulo só com a baía no meio)
         for it in _qa_venda_ret([c[0] for c in anel], [c[1] for c in anel]): itens[it["id"]] = it
     return list(itens.values())
 
@@ -2942,7 +3057,7 @@ def coletar_venda(estado, t, parte):
     perim = ler_perimetro()
     bairros = sorted({(v.get("cidade"), v.get("bairro")) for v in estado.values()
                       if v["fonte"] == "VivaReal" and v.get("lat") and v.get("bairro") and v.get("cidade")
-                      and no_perimetro(v["lat"], v["lng"], perim, margem_de(v))})
+                      and na_area(v, perim)})
     meus = [b for i, b in enumerate(bairros) if i % VENDA_PARTES == parte]
     pares = [(cid, b) for cid, lst in sorted(BAIRROS_BUSCA.items()) for b in lst]
     cnm = {}
@@ -3498,7 +3613,7 @@ def gerar_caixa(perim, t):
     except Exception as e:
         log("Ruas (Caixa): falhou:", repr(e)[:150])
     for v in itens:
-        if v.get("lat") is not None and perim and not no_perimetro(v["lat"], v["lng"], perim, 300 if not v.get("aprox") else 900): continue
+        if v.get("lat") is not None and perim and not no_escopo(v) and not no_perimetro(v["lat"], v["lng"], perim, 300 if not v.get("aprox") else 900): continue
         e = {k: v[k] for k in cv if v.get(k) not in (None, "", [])}
         n = notas.get(str(v.get("id", ""))[3:])
         if n: e["nota_mat"] = dict(n, lido=lido_notas)
@@ -3516,9 +3631,7 @@ def gerar_site(estado, meta):
             return False
         if not passa_filtro(v):  # regras novas valem também para o que já estava guardado
             return False
-        if v.get("lat") is None:  # sem endereço: entra se o bairro é do perímetro (ou não foi informado)
-            return not v.get("bairro") or sem_acento(v["bairro"]) in BAIRROS_PERIM
-        return no_perimetro(v["lat"], v["lng"], perim, margem_de(v))
+        return na_area(v, perim)   # bairro escolhido, ou dentro de uma área desenhada (sem endereço: bairro do perímetro)
     ativos = {k for k, v in estado.items() if entra(v)}
     lista = [dict(estado[k]) for k in ativos]
     try:
@@ -3583,9 +3696,7 @@ def gerar_site(estado, meta):
     for v in venda_guardada.values():
         if not isinstance(v, dict): continue
         if sem_acento(v.get("cidade")) not in CIDADES_OK or not v.get("preco"): continue
-        if v.get("lat") is None or v.get("lng") is None:   # sem coordenada: entra se o bairro é do perímetro (como no aluguel)
-            if v.get("bairro") and sem_acento(v["bairro"]) not in BAIRROS_PERIM: continue
-        elif not no_perimetro(v["lat"], v["lng"], perim, margem_de(v)): continue
+        if not na_area(v, perim): continue   # como no aluguel
         brutos_v.append(dict(v))
     try:
         ruas_do_texto(brutos_v)
@@ -3654,9 +3765,15 @@ def gerar_site(estado, meta):
                 cobertura["areas"].append([[round(y, 4), round(x, 4)] for x, y in poli[0]])
         cont = Counter((CIDADE_NOME.get("niteroi") if sem_acento(v.get("cidade")) == "niteroi" else "Rio de Janeiro", (v.get("bairro") or "").strip())
                        for v in list(lista) + list(brutos_v) if v.get("bairro") and sem_acento(v.get("cidade")) in CIDADES_OK)
-        for (cid, b), n in cont.most_common():
-            if n >= 30:   # menos que isso é ponto de borda ou bairro escrito errado
-                cobertura["bairros"].setdefault(cid, []).append(b)
+        for cid, l in ESCOPO_BAIRROS.items():   # os escolhidos, inteiros
+            nomes = NOMES_BAIRRO if cid == "rio-de-janeiro" else NOMES_NITEROI
+            cobertura["bairros"][CIDADE_NOME[cid]] = [nomes.get(b) or b.replace("-", " ").title() for b in l]
+        escolhidos = {(CIDADE_NOME[c], _bkey(b.replace("-", " "))) for c, l in ESCOPO_BAIRROS.items() for b in l}
+        vistos = set()
+        for (cid, b), n in cont.most_common():   # outros que entram pelas áreas desenhadas
+            k = (cid, _bkey(b))
+            if n >= 30 and k not in escolhidos and k not in vistos:   # menos que isso é ponto de borda ou bairro escrito errado
+                vistos.add(k); cobertura.setdefault("extras", {}).setdefault(cid, []).append(b)
     except Exception as e:
         log("Cobertura: falhou:", repr(e)[:150])
     payload = {"gerado": iso(t), "perimetro_t": PERIM_T, "cobertura": cobertura, "filtros": {"total_max": TOTAL_MAX, "area_min": AREA_MIN},
