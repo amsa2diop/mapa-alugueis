@@ -1421,12 +1421,57 @@ ATTRIA_DATAS_POR_RODADA = 400
 ATTRIA_IDADE_MAX = {"aluguel": 180, "venda": 365}
 
 def attria_detalhe(url):
-    """Da página do anúncio: data de publicação (ISO, "" se não achar) e todas as fotos (a lista de bairro só traz a capa)."""
+    """Da página do anúncio ("Outras informações", descrição, responsável): data de publicação (ISO, "" se não
+    achar), todas as fotos (a lista de bairro só traz a capa), área, condomínio, IPTU, descrição e imobiliária."""
+    import html as H
     h = _get_html(url)
     m = re.search(r"Publica\w+ no Attria:</span>\s*(\d\d)/(\d\d)/(\d{4})", h)
     pub = iso(datetime(int(m[3]), int(m[2]), int(m[1]), 12, tzinfo=timezone.utc)) if m else ""
     fotos = list(dict.fromkeys(re.findall(r'https://images\.attria\.com\.br/[^"\'\s>)]+/rs:fill:730:549/[^"\'\s>)]+', h)))
-    return pub, fotos[:MAX_FOTOS]
+    def campo(rot):
+        c = re.search(r"<li><span>" + rot + r":</span>\s*([^<]+)</li>", h)
+        return c.group(1).strip() if c else ""
+    det = {"pub": pub, "fotos": fotos[:MAX_FOTOS]}
+    a = re.search(r"([\d.]+,\d+)", campo("Área"))
+    if a: det["area"] = num(a.group(1).replace(".", "").replace(",", "."))
+    if campo("Condomínio"): det["condominio"] = _brl(campo("Condomínio"))
+    if campo("IPTU"): det["iptu"] = round(_brl(campo("IPTU")))
+    d = re.search(r'desc-headline">Descrição</h3>\s*<div>(.*?)</div>', h, re.S)
+    if d:
+        t = re.sub(r"<br\s*/?>", "\n", d.group(1))
+        t = re.sub(r"<[^>]+>", " ", t)
+        det["descricao"] = re.sub(r"\n\s*\n+", "\n\n", re.sub(r"[ \t]+", " ", H.unescape(t))).strip()[:4000]
+    q = re.search(r'href="https://www\.attria\.com\.br/imobiliarias/[^"]+"\s*>\s*<img[^>]+title="([^"]+)"', h)
+    if q: det["quem"] = H.unescape(q.group(1)).strip()
+    return det
+
+def _attria_aplica(it, det):
+    """Junta ao anúncio da lista o que veio da página dele."""
+    if det.get("pub") and det["pub"] != "?":
+        it["criado"] = det["pub"]
+    if len(det.get("fotos") or []) > len(it.get("fotos") or []):
+        it["fotos"] = det["fotos"]
+    if det.get("area") and not it.get("area"):
+        it["area"] = det["area"]
+    if det.get("condominio"):
+        it["condominio"] = det["condominio"]
+    if det.get("iptu"):
+        it["iptu"] = det["iptu"] if not (det["iptu"] >= 900 and det["iptu"] > 8 * (it.get("area") or 0)) else round(det["iptu"] / 12)
+    if det.get("descricao"):
+        it["descricao"] = det["descricao"]
+    if det.get("quem"):
+        it["via"] = det["quem"]
+    if it.get("neg") != "venda":
+        it["total"] = (it.get("aluguel") or 0) + (it.get("condominio") or 0)
+    return it
+
+def _attria_prioridade(it):
+    """Quem lê a página primeiro: aluguel antes de venda; dentro da faixa e de 2 a 4 quartos antes do resto."""
+    venda = it.get("neg") == "venda"
+    faixa = (it.get("preco") or 0) <= 450_000 if venda else (it.get("aluguel") or 0) <= 3500
+    quartos = 2 <= (it.get("quartos") or 0) <= 4
+    perto = sem_acento(it.get("bairro") or "") in ("inga", "sao domingos", "icarai", "centro", "gragoata", "boa viagem")
+    return (venda, not faixa, not quartos, not perto)
 
 def attria_cartoes(h, neg, bairro, cidade):
     itens = []
@@ -1496,25 +1541,33 @@ def atualizar_attria(guardado):
                     del guardado[u]
                 for u, it in novos.items():
                     antigo = guardado.get(u) or {}
-                    pub, fotos = antigo.get("pub") or "", antigo.get("fotos") or []
-                    if not pub and datas < ATTRIA_DATAS_POR_RODADA:
-                        datas += 1
-                        try:
-                            pub, fotos = attria_detalhe(u)
-                            pub = pub or "?"
-                        except urllib.error.HTTPError as e:
-                            pub = "?" if e.code == 404 else ""
-                        except Exception:
-                            pub = ""
-                        time.sleep(random.uniform(0.8, 1.5))
-                    if pub and pub != "?":
-                        it["criado"] = pub
-                    if len(fotos) > len(it.get("fotos") or []):
-                        it["fotos"] = fotos
+                    det = antigo.get("det") or ({"pub": antigo["pub"], "fotos": antigo.get("fotos") or [], "velho": 1} if antigo.get("pub") else {})
+                    if det:
+                        _attria_aplica(it, det)
                     guardado[u] = {"site": "Attria", "t": agora_t, "it": it, "p": 1 if neg == "venda" else 0, "g": grupo,
-                                   "d": antigo.get("d") or agora_t, **({"pub": pub} if pub else {}), **({"fotos": fotos} if fotos else {})}
+                                   "d": antigo.get("d") or agora_t, **({"det": det} if det else {})}
                 total += len(novos)
-    log(f"Imobiliárias Rio: Attria: {total} anúncios lidos, {datas} datas de publicação lidas"
+    # 2ª passada: a página de cada anúncio (data, condomínio, IPTU, descrição), no máximo ATTRIA_DATAS_POR_RODADA por
+    # rodada, começando pelo que interessa. Quem só tinha a data (leitura antiga) é relido depois dos que não têm nada.
+    fila = [(g.get("det", {}).get("velho", 0) if g.get("det") else -1, _attria_prioridade(g["it"]), u)
+            for u, g in guardado.items() if g.get("site") == "Attria" and g.get("it") and (not g.get("det") or g["det"].get("velho"))]
+    for _, _, u in sorted(fila)[:ATTRIA_DATAS_POR_RODADA]:
+        g = guardado[u]
+        try:
+            det = attria_detalhe(u)
+            det["pub"] = det["pub"] or "?"
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403, 429):
+                log(f"Attria: recusou a página do anúncio (HTTP {e.code}); parei as páginas por aqui"); break
+            det = {"pub": "?"} if e.code == 404 else None
+        except Exception:
+            det = None
+        datas += 1
+        if det:
+            g["det"] = det; _attria_aplica(g["it"], det)
+        time.sleep(random.uniform(0.8, 1.5))
+    log(f"Imobiliárias Rio: Attria: {total} anúncios lidos, {datas} páginas de anúncio lidas"
+        + (f" (faltam {max(0, len(fila) - datas)})" if len(fila) > datas else "")
         + (f"; falharam {len(falhas)} grupos" if falhas else ""))
     return total, falhas
 
@@ -3653,7 +3706,7 @@ def gerar_site(estado, meta):
     campos = ["id", "fonte", "url", "lat", "lng", "aprox", "aluguel", "condominio", "iptu", "total", "area",
               "quartos", "banheiros", "vagas", "bairro", "cidade", "endereco", "fotos", "titulo", "primeiro",
               "criado", "inicial", "total_anterior", "mobiliado", "anunciante", "tambem", "tipo", "video", "antes", "tel", "zap",
-              "iguais", "desde", "velho", "em_breve", "pal", "jp"]
+              "iguais", "desde", "velho", "em_breve", "pal", "jp", "via"]
     FOTOS_SITE, DESC_SITE, FOTOS_VENDA = 4, 180, 30
     import hashlib, shutil
     det_dir = SITE / "det"
@@ -3691,7 +3744,7 @@ def gerar_site(estado, meta):
     log(f"Repetidos entre sites juntados: {sum(len(v.get('tambem', [])) for v in lista)}")
     cv = ["id", "fonte", "url", "lat", "lng", "aprox", "neg", "preco", "preco_anterior", "condominio", "iptu", "area", "quartos",
           "banheiros", "vagas", "bairro", "cidade", "endereco", "titulo", "primeiro", "criado", "inicial", "anunciante", "tipo", "tel", "zap", "tambem",
-          "iguais", "desde", "velho", "pal", "jp"]
+          "iguais", "desde", "velho", "pal", "jp", "via"]
     venda, brutos_v = [], []  # arquivo à parte: a página só baixa quando a pessoa escolhe Venda ou Ambos
     for v in venda_guardada.values():
         if not isinstance(v, dict): continue

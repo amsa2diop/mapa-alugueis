@@ -204,6 +204,8 @@ body:not([data-det="1"]) .det-aluguel,body[data-neg=aluguel]:not([data-det="1"])
 .base-filtro{font-size:13px;color:var(--ink2);background:var(--bg2);border-radius:var(--r);padding:10px 14px;margin:0 0 16px}
 .site-links a:hover{background:var(--bg2)}
 .cab-lista{display:flex;align-items:center;justify-content:space-between;padding:16px 24px 4px;gap:12px;flex-wrap:wrap}
+.busca-vista{flex:1 1 100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
+.vista-lista .busca-vista{display:none}
 .cab-lista select{font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:20px;padding:12px 24px 40px}
 .colunas{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:2px;margin-left:auto}
@@ -523,6 +525,7 @@ dialog p{font-size:13px;color:var(--ink2)}
   .painel.aberto{transform:none}
   .grade{grid-template-columns:1fr;padding:8px 16px 32px;gap:24px}
   .cab-lista{padding:12px 16px 0}
+  .vista-lista .busca-vista{display:block}
   .colunas{display:none}
   .pilula b{display:none}
   .abas button{padding:6px 6px;font-size:13px}
@@ -530,6 +533,13 @@ dialog p{font-size:13px;color:var(--ink2)}
   .btn-filtros{padding:0;width:32px;height:32px;display:grid!important;place-items:center}
   .btn-filtros span{display:none}
   .btn-tema,.pilula,.btn-filtros{flex:none}
+  .abas{min-width:0;flex:0 1 auto}
+  .top .esp{min-width:0}
+}
+@media (max-width:420px){
+  .top{gap:4px;padding:0 8px}
+  .abas button{padding:6px 5px}
+  .marca{font-size:14px}
   .vista-sites{padding:12px 16px 32px}
   .sites-grade{grid-template-columns:1fr}
 }
@@ -538,7 +548,7 @@ dialog p{font-size:13px;color:var(--ink2)}
 <body>
 <div class="top">
   <div class="marca">Amsa <span>imóveis</span></div>
-  <div class="abas" id="abas"><button data-v="mapa" class="on">Mapa</button><button data-v="lista">Lista</button><button data-v="fav" title="Tudo o que você favoritou, sem busca nem filtros">★<span class="rot-fav"> Favoritos</span><span class="num" id="favN"></span></button><button data-v="sites" title="Sites para procurar à mão">Sites</button></div>
+  <div class="abas" id="abas"><button data-v="mapa" class="on">Mapa</button><button data-v="lista">Lista</button><button data-v="fav" title="Tudo o que você favoritou (só a busca vale aqui; os filtros não)">★<span class="rot-fav"> Favoritos</span><span class="num" id="favN"></span></button><button data-v="sites" title="Sites para procurar à mão">Sites</button></div>
   <div class="esp"></div>
   <div class="status" id="status">carregando…</div>
   <button class="btn-cob" id="btCob" title="Onde o mapa busca anúncios" aria-label="Onde o mapa busca anúncios"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Onde busca</span></button>
@@ -672,6 +682,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="perim-flut" id="perimFlut" hidden><button type="button" class="botao" data-perim="btCancelar">Cancelar</button><button type="button" class="botao prim" data-perim="btSalvar">Salvar desenho</button></div>
     <div class="vista-lista" id="vistaLista">
       <div class="cab-lista">
+        <input type="search" class="busca-vista" placeholder="buscar: rua, bairro ou palavra" autocomplete="off" aria-label="Buscar">
         <div class="meta num" id="contLista"></div>
         <div class="chips mostrar"><button class="tg" data-tg="novos" title="Toque para escolher: vistos ou não vistos, só favoritos, só oportunidades (dá para combinar)">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
         <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button><button data-v="-720">+ de 1 mês</button><button data-v="-2160">+ de 3 meses</button><button data-v="-4320">+ de 6 meses</button><button data-v="-8760">+ de 1 ano</button></div>
@@ -693,6 +704,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="vista-sites" id="vistaSites"></div>
     <div class="vista-fav" id="vistaFav">
       <div class="cab-lista">
+        <input type="search" class="busca-vista" placeholder="buscar: rua, bairro ou palavra" autocomplete="off" aria-label="Buscar">
         <div class="meta num" id="contFav"></div>
         <div class="chips" id="favOrdem"><button data-v="fav">Favoritado por último</button><button data-v="barato">Menor preço</button><button data-v="caro">Maior preço</button></div>
         <div class="chips" id="favNeg"><button data-v="todos">Aluguel e venda</button><button data-v="aluguel">Aluguel</button><button data-v="venda">Venda</button></div>
@@ -713,7 +725,7 @@ dialog p{font-size:13px;color:var(--ink2)}
   <h2>Onde o mapa busca anúncios</h2>
   <p>A coleta não cobre a cidade inteira: ela lê os sites e guarda só os anúncios <b>destes bairros</b> (pelo bairro informado no anúncio) ou que caem <b>dentro da área tracejada no mapa</b>. Fora disso o mapa fica vazio de propósito, mesmo que os sites tenham anúncios.</p>
   <div id="cobLista" class="cob-lista"></div>
-  <p class="cob-nota">Quer outro bairro? Peça para a Amsa incluir: a coleta passa a buscar lá a partir da atualização seguinte.</p>
+  <p class="cob-nota">Quer outro bairro? Peça para o Amsa incluir: a coleta passa a buscar lá a partir da atualização seguinte.</p>
   <div class="botoes"><button class="botao" id="btCobVer">Ver a área no mapa</button><button class="botao prim" id="btCobOk">Entendi</button></div>
 </dialog>
 
@@ -1232,17 +1244,17 @@ function casaBusca(x){
   return consulta.some(g => g.every(p => t.includes(' ' + p)));
 }
 function pintarBusca(){
-  const i = $('#busca'); if (i && document.activeElement !== i) i.value = st.busca || '';
+  document.querySelectorAll('#busca,.busca-vista').forEach(i => { if (document.activeElement !== i) i.value = st.busca || ''; });
   const t = (st.busca || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean);
   $('#buscaChips').innerHTML = t.length > 1 ? t.map((r, k) => `<button data-k="${k}" title="Tirar da busca">${esc(r)} ✕</button>`).join('') : '';
 }
 if (st.ruas && !st.busca) st.busca = st.ruas;   // o antigo "Só estas ruas" virou a busca
 delete st.ruas;
 lerBusca();
-{ let tb; $('#busca').addEventListener('input', e => {
+{ let tb; document.querySelectorAll('#busca,.busca-vista').forEach(c => c.addEventListener('input', e => {
   st.busca = e.target.value; lerBusca();
   clearTimeout(tb); tb = setTimeout(() => { pintarBusca(); redesenhar(); }, 220);
-}); }
+})); }
 $('#buscaChips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
   const t = (st.busca || '').split(/[,;]+/).map(s => s.trim()).filter(Boolean); t.splice(+b.dataset.k, 1);
   st.busca = t.join(', '); lerBusca(); pintarBusca(); redesenhar(); });
@@ -1610,9 +1622,11 @@ function selos(x){
   if (x.antes && x.antes.length) s += '<span class="selo" title="O mesmo imóvel já esteve no ar com outro link; favorito e oculto continuam valendo">re-anunciado</span>';
   return s;
 }
+const quemTxt = x => x.anunciante ? ' · ' + esc(x.anunciante) + (x.via ? ' (' + esc(x.via) + ')' : '') : '';
 function quandoTxt(x){
   if (x.inicial) return 'no ar antes do início da coleta';
-  let t = (x.criado ? 'anunciado ' : 'visto pela 1ª vez ') + quando(dataAnuncio(x));
+  let t = x.criado ? 'anunciado em ' + new Date(x.criado).toLocaleDateString('pt-BR') + (horas(x.criado) < 1440 ? ' (' + quando(x.criado) + ')' : '')
+                   : 'visto pela 1ª vez ' + quando(dataAnuncio(x));
   // a data é a da versão mostrada (a mais recente); se o imóvel já estava no ar antes, avisa
   if (x.velho) t += ' · já estava no ar antes da coleta';
   else if (x.desde && new Date(dataAnuncio(x)) - new Date(x.desde) > 2 * 864e5) t += ' · no ar desde ' + new Date(x.desde).toLocaleDateString('pt-BR');
@@ -1721,7 +1735,7 @@ async function abrirAmpliado(x){
         </div>
         <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
         <div class="local">${local}${x.aprox ? ' <span class="meta">(local aproximado)</span>' : ''}${linkRua(x)}</div>
-        <div class="meta">${quandoTxt(x)}${x.anunciante ? ' · ' + esc(x.anunciante) : ''}</div>
+        <div class="meta">${quandoTxt(x)}${quemTxt(x)}</div>
         ${contato(x)}
         ${tambem(x)}${diverge(x)}
         <div class="selos">${selos(x)}</div>
@@ -1795,7 +1809,7 @@ function card(x){
       <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
       <div class="local">${esc([x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '))}${linkRua(x)}</div>
       ${caixaInfo(x)}
-      <div class="meta">${quandoTxt(x)}${x.anunciante ? ' · ' + esc(x.anunciante) : ''}</div>
+      <div class="meta">${quandoTxt(x)}${quemTxt(x)}</div>
       ${contato(x)}
       ${descricao(x)}
       ${tambem(x)}${diverge(x)}
@@ -1823,7 +1837,7 @@ function popup(x){
       </div></div><div>
       <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
       <div class="local">${esc([x.endereco, x.bairro, x.cidade].filter(Boolean).join(', '))}${linkRua(x)}</div>
-      <div class="meta">${quandoTxt(x)}${x.anunciante ? ' · ' + esc(x.anunciante) : ''}</div>
+      <div class="meta">${quandoTxt(x)}${quemTxt(x)}</div>
       ${contato(x)}
       </div></div>
       ${caixaInfo(x, true)}
@@ -2355,17 +2369,19 @@ st.favOrdem ||= 'fav'; st.favNeg ||= 'todos';
 function desenharFav(){
   const {L, sumidos} = listaFav();
   const neg = x => x.neg || 'aluguel', ok = n => st.favNeg === 'todos' || n === st.favNeg;
-  let itens = L.filter(x => ok(neg(x))).map(x => ({x, t: quandoFav(x), v: valor(x) || 0}))
-    .concat(sumidos.filter(o => ok(o.sumido.neg)).map(o => ({o, t: o.t, v: o.sumido.p || 0})));
+  const casaSumido = o => !consulta.length || consulta.some(g => g.every(p => (' ' + normB([o.sumido.l, o.sumido.d, o.sumido.q].join(' ')) + ' ').includes(' ' + p)));
+  const total = L.filter(x => ok(neg(x))).length + sumidos.filter(o => ok(o.sumido.neg)).length;
+  let itens = L.filter(x => ok(neg(x)) && casaBusca(x)).map(x => ({x, t: quandoFav(x), v: valor(x) || 0}))
+    .concat(sumidos.filter(o => ok(o.sumido.neg) && casaSumido(o)).map(o => ({o, t: o.t, v: o.sumido.p || 0})));
   itens.sort(st.favOrdem === 'barato' ? (a, b) => a.v - b.v : st.favOrdem === 'caro' ? (a, b) => b.v - a.v : (a, b) => b.t - a.t);
   const nS = itens.filter(i => i.o).length;
-  $('#contFav').textContent = `${itens.length.toLocaleString('pt-BR')} favoritos` + (nS ? ` · ${nS} ${nS > 1 ? 'saíram' : 'saiu'} do ar` : '') + (st.favNeg !== 'aluguel' && !VENDA_L ? ' · carregando a venda…' : '');
+  $('#contFav').textContent = (consulta.length ? `${itens.length.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} favoritos na busca` : `${itens.length.toLocaleString('pt-BR')} favoritos`) + (nS ? ` · ${nS} ${nS > 1 ? 'saíram' : 'saiu'} do ar` : '') + (st.favNeg !== 'aluguel' && !VENDA_L ? ' · carregando a venda…' : '');
   document.querySelectorAll('#favOrdem button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favOrdem));
   document.querySelectorAll('#favNeg button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favNeg));
   $('#gradeFav').dataset.col = st.colunas || 3;
   $('#gradeFav').innerHTML = itens.length ? itens.map(i => i.x
     ? card(i.x).replace('<div class="info">', `<div class="info"><div class="quandofav">★ favoritado ${i.t ? quando(new Date(i.t).toISOString()) : ''}</div>`)
-    : cardFavSumido(i.o)).join('') : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
+    : cardFavSumido(i.o)).join('') : consulta.length && total ? '<div class="vazio">Nenhum favorito casa com a busca.</div>' : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
 }
 function cardFavSumido(o){
   const s = o.sumido;
@@ -3431,11 +3447,23 @@ async function iniciar(){
   mapa.on('moveend', () => { if (st.vista === 'mapa' && mapa.getSize().x) { const c = mapa.getCenter(); LS.set('vista_mapa', {c:[+c.lat.toFixed(5), +c.lng.toFixed(5)], z: mapa.getZoom(), t: Date.now()}); } });
   const pa = LS.get('pino_aberto', null);
   if (pa) { pinoQuerido = pa; if (st.neg !== 'aluguel') await carregarVenda(); await carregarCaixa(); setTimeout(() => reabrirPino(pa), 300); }
+  marcarNaoVistosDoLink();
   Nuvem.iniciar();
   setTimeout(() => prepararOffline().catch(() => {}), 6000);
   setInterval(carregarDados, 10 * 60 * 1000);
   // ao voltar para a aba (ex.: depois de disparar a coleta no GitHub), busca os dados de novo
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { carregarDados(); Nuvem.voltou(); Nuvem.registrarUso(); } });
+}
+// link "?naovisto=id1,id2" (ou "attria:<código>"): marca esses anúncios como não vistos neste aparelho e, ao entrar, na conta.
+// A marcação leva a hora de agora, então vence a anterior quando as memórias se juntam.
+function marcarNaoVistosDoLink(){
+  const q = new URLSearchParams(location.search).get('naovisto'); if (!q) return;
+  const t = -Math.floor(Date.now() / 1000), v = {};
+  q.split(',').map(s => s.trim()).filter(Boolean).forEach(s => { const id = s.startsWith('attria:') ? 'imob-attria-' + s.slice(7) : s; v[id] = MEM.abertos[id] = t; });
+  LS.set('memoria', MEM);
+  history.replaceState(null, '', location.pathname + location.hash);
+  let n = 0; const enviar = () => { if (Nuvem.user) Nuvem.marcacao('abertos', v); else if (n++ < 40) setTimeout(enviar, 1500); }; setTimeout(enviar, 3000);
+  toast(`${Object.keys(v).length} anúncios marcados como não vistos`);
 }
 iniciar();
 </script>
