@@ -1445,8 +1445,8 @@ ATTRIA_PAGINAS_MAX = 60
 # A data de publicação só aparece na página do anúncio ("Publicação no Attria: 07/12/2026"). Amostra de dez/2026:
 # o aluguel é quase todo recente, mas na venda há anúncios de 2022 a 2025 ainda no ar. Lemos a data uma vez por
 # anúncio (no máximo ATTRIA_DATAS_POR_RODADA por rodada) e o site deixa de fora os mais velhos que ATTRIA_IDADE_MAX dias.
-ATTRIA_DATAS_POR_RODADA = 400
-ATTRIA_DATAS_TEMPO = 6 * 60   # e no máximo 6 min: a tarefa do PC tem limite de 30 min para tudo
+ATTRIA_DATAS_POR_RODADA = 700
+ATTRIA_DATAS_TEMPO = 12 * 60   # e no máximo 12 min (a tarefa do PC tem limite de 1 h para tudo desde 20/12/2026)
 ATTRIA_IDADE_MAX = {"aluguel": 180, "venda": 365}
 
 def attria_detalhe(url):
@@ -1579,7 +1579,8 @@ def atualizar_attria(guardado):
     # 2ª passada: a página de cada anúncio (data, condomínio, IPTU, descrição), no máximo ATTRIA_DATAS_POR_RODADA por
     # rodada, começando pelo que interessa. Quem só tinha a data (leitura antiga) é relido depois dos que não têm nada.
     fila = [(g.get("det", {}).get("velho", 0) if g.get("det") else -1, _attria_prioridade(g["it"]), u)
-            for u, g in guardado.items() if g.get("site") == "Attria" and g.get("it") and (not g.get("det") or g["det"].get("velho"))]
+            for u, g in guardado.items() if g.get("site") == "Attria" and g.get("it") and (not g.get("det") or g["det"].get("velho"))
+            and not (g["it"].get("neg") == "venda" and (g["it"].get("preco") or 0) > VENDA_MAX)]   # acima do teto o site não mostra
     t0 = time.time()
     for _, _, u in sorted(fila)[:ATTRIA_DATAS_POR_RODADA]:
         if time.time() - t0 > ATTRIA_DATAS_TEMPO:
