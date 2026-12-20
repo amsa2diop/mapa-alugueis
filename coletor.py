@@ -2539,6 +2539,12 @@ def reverificar_ausentes(estado, venda, t, perim=None, limite=None):
         res = None
         if feitos < (limite or VERIF_POR_RODADA) and f not in parado:
             res = _checar_link(v); feitos += 1
+            if res == "fora":   # o QuintoAndar já respondeu "fora" para anúncio no ar: só vale depois de 3 leituras iguais
+                for espera in (2, 5):
+                    time.sleep(espera)
+                    res = _checar_link(v)
+                    if res != "fora":
+                        break
             v["verif"] = iso(t)   # só marca quem foi mesmo conferido (os que ficaram para a próxima rodada vêm primeiro)
             time.sleep(random.uniform(0.25, 0.6))
             seguidas[f] = seguidas.get(f, 0) + 1 if res is None else 0
