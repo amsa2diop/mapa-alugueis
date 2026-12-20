@@ -1418,6 +1418,7 @@ ATTRIA_PAGINAS_MAX = 60
 # o aluguel é quase todo recente, mas na venda há anúncios de 2022 a 2025 ainda no ar. Lemos a data uma vez por
 # anúncio (no máximo ATTRIA_DATAS_POR_RODADA por rodada) e o site deixa de fora os mais velhos que ATTRIA_IDADE_MAX dias.
 ATTRIA_DATAS_POR_RODADA = 400
+ATTRIA_DATAS_TEMPO = 6 * 60   # e no máximo 6 min: a tarefa do PC tem limite de 30 min para tudo
 ATTRIA_IDADE_MAX = {"aluguel": 180, "venda": 365}
 
 def attria_detalhe(url):
@@ -1551,7 +1552,10 @@ def atualizar_attria(guardado):
     # rodada, começando pelo que interessa. Quem só tinha a data (leitura antiga) é relido depois dos que não têm nada.
     fila = [(g.get("det", {}).get("velho", 0) if g.get("det") else -1, _attria_prioridade(g["it"]), u)
             for u, g in guardado.items() if g.get("site") == "Attria" and g.get("it") and (not g.get("det") or g["det"].get("velho"))]
+    t0 = time.time()
     for _, _, u in sorted(fila)[:ATTRIA_DATAS_POR_RODADA]:
+        if time.time() - t0 > ATTRIA_DATAS_TEMPO:
+            break
         g = guardado[u]
         try:
             det = attria_detalhe(u)
