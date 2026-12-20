@@ -2210,7 +2210,9 @@ function pintarCobertura(){
     areas.forEach(a => L.polygon(a, {color:cor, weight:1.6, dashArray:'5 6', fillOpacity:0, interactive:false}).addTo(camadaCob));
     if (!mapa.hasLayer(camadaCob)) camadaCob.addTo(mapa);
   }
-  const b = c.bairros || {}, ex = c.extras || {};
+  const b = c.bairros || {}, ex = {};
+  // o mesmo bairro escrito de dois jeitos (Vital Brazil / Vital Brasil) aparece uma vez só
+  for (const [cid, l] of Object.entries(c.extras || {})) { const vistos = new Set(); ex[cid] = l.filter(n => { const k = normB(n).replace(/z/g, 's'); return !vistos.has(k) && vistos.add(k); }); }
   $('#cobLista').innerHTML = Object.entries(b).map(([cid, l]) => `<b>${esc(cid)}</b>${l.map(esc).join(', ')}`).join('')
     + (Object.keys(ex).length ? `<p class="cob-nota" style="margin-top:10px">Também entra o que cai nas áreas tracejadas: ${Object.entries(ex).map(([cid, l]) => esc(l.join(', ')) + ' (' + esc(cid) + ')').join('; ')}.</p>` : '');
   if (areas.length && !LS.get('cob_vista', 0)) { LS.set('cob_vista', 1); $('#dlgCob').showModal(); }
