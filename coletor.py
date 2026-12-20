@@ -557,6 +557,28 @@ def olx_detalhe(html_txt):
                 out["fotos"] = [i.get("contentUrl") if isinstance(i, dict) else i for i in ims if i][:MAX_FOTOS]
     return out
 
+class _Estourou(Exception): pass
+
+from contextlib import contextmanager
+@contextmanager
+def _prazo(seg, nome):
+    """Último recurso contra navegador travado: interrompe o bloco depois de seg segundos (só no Linux, onde roda a
+    coleta). Em 20/12/2026 a OLX travou 86 min sem dar erro e o GitHub cancelou a rodada inteira, sem publicar."""
+    import signal
+    if not hasattr(signal, "SIGALRM"):
+        yield; return
+    def estourou(*_):
+        signal.alarm(90)   # se o fechamento do navegador também travar, interrompe de novo
+        raise _Estourou(f"{nome}: passou de {seg // 60} min, interrompido")
+    antes = signal.signal(signal.SIGALRM, estourou)
+    signal.alarm(seg)
+    try:
+        yield
+    finally:
+        signal.alarm(0); signal.signal(signal.SIGALRM, antes)
+
+OLX_TEMPO = 20 * 60   # a OLX para sozinha depois disso e devolve o que leu (na última rodada boa levou 17 min)
+
 def coletar_olx(varredura=False, detalhados=frozenset()):
     try:
         import os
@@ -567,13 +589,17 @@ def coletar_olx(varredura=False, detalhados=frozenset()):
         log("OLX: Playwright não instalado; pulando")
         return None, False
     brutos, bloqueado, paginas = {}, False, 0
+    t0 = time.time()
     with sync_playwright() as p:
         try:
             b = p.chromium.launch(headless=True, channel="chromium")
         except Exception:
             b = p.chromium.launch(headless=True)
         pg = b.new_context(locale="pt-BR", viewport={"width": 1366, "height": 900}, user_agent=UA).new_page()
+        pg.set_default_timeout(45000)
         for rotulo, base, maxp in olx_paginas(varredura):
+            if time.time() - t0 > OLX_TEMPO:
+                log(f"OLX: passou de {OLX_TEMPO // 60} min; fico com o que já li"); break
             for n in range(1, maxp + 1):
                 url = base + (f"&o={n}" if n > 1 else "")
                 try:
@@ -602,6 +628,8 @@ def coletar_olx(varredura=False, detalhados=frozenset()):
             fila = [a for a in brutos.values() if f"olx-{a['listId']}" not in detalhados
                     and sem_acento((a.get("locationDetails") or {}).get("municipality")) in CIDADES_OK]
             for a in fila[:OLX_DETALHES_POR_RODADA]:
+                if time.time() - t0 > OLX_TEMPO:
+                    break
                 try:
                     r = pg.goto(a["url"], wait_until="domcontentloaded", timeout=45000)
                     pg.wait_for_timeout(1500)
@@ -639,7 +667,7 @@ def coletar_olx(varredura=False, detalhados=frozenset()):
     return itens, bloqueado
 
 # ---------------- bairros do perímetro (para fontes que buscam por bairro) ----------------
-# ESCOPO_BAIRROS: os bairros escolhidos pela Amsa (17/12/2026). Entram INTEIROS, pelo nome do bairro do anúncio,
+# ESCOPO_BAIRROS: os bairros escolhidos pelo Amsa (17/12/2026). Entram INTEIROS, pelo nome do bairro do anúncio,
 # mesmo fora das áreas desenhadas (vários sites informam o bairro com mais precisão do que a coordenada).
 # As áreas desenhadas no mapa continuam somando: o que cai dentro delas também entra.
 ESCOPO_BAIRROS = {
@@ -3154,7 +3182,8 @@ def coletar_venda(estado, t, parte):
     if unica and not (unica[0] == "OLX" and olx_recente):   # OLX: no máximo uma leitura por dia (bloqueia fácil)
         nome, f = unica
         try:
-            L = [it for it in f() if it.get("preco") and it["preco"] <= VENDA_MAX]
+            with _prazo(25 * 60, f"Venda {nome}"):
+                L = [it for it in f() if it.get("preco") and it["preco"] <= VENDA_MAX]
             for it in L: it["lido"] = iso(t)
             if L or nome != "OLX":   # OLX bloqueado: mantém a leitura anterior
                 # a Lopes (também "Imobiliárias") tem leitura própria, por bairro: não é trocada aqui
@@ -3951,7 +3980,8 @@ def main():
             ult = fontes.get("OLX", {}).get("varredura")
             varredura = (not ult or t - datetime.fromisoformat(ult) > timedelta(hours=OLX_VARREDURA_HORAS)
                          or "--completo" in sys.argv)
-            itens, bloqueado = coletar_olx(varredura, frozenset(k for k, v in estado.items() if v.get("det")))
+            with _prazo(OLX_TEMPO + 8 * 60, "OLX"):
+                itens, bloqueado = coletar_olx(varredura, frozenset(k for k, v in estado.items() if v.get("det")))
             if itens is None:
                 registra("OLX", False, obs="bloqueado pelo site nesta rodada" if bloqueado else "nenhum anúncio lido")
             else:
@@ -4034,7 +4064,8 @@ def main():
         ult = fontes.get("Imovelweb", {}).get("varredura")
         if not ult or t - datetime.fromisoformat(ult) > timedelta(hours=24) or "--completo" in sys.argv:
             try:
-                itens, bloqueado = coletar_imovelweb()
+                with _prazo(15 * 60, "Imovelweb"):
+                    itens, bloqueado = coletar_imovelweb()
                 if itens is None:
                     registra("Imovelweb", False, obs="bloqueado pelo site" if bloqueado else "nenhum anúncio lido")
                 else:
