@@ -2894,6 +2894,7 @@ def _absorver(dono, v):
         e = {"fonte": v["fonte"], "url": v["url"]}
         if v.get("anunciante"): e["quem"] = v["anunciante"]
         if v.get("em_breve"): e["breve"] = 1
+        if v.get("criado"): e["pub"] = str(v["criado"])[:10]   # data de publicação naquele site (ex.: Attria)
         for k in ("zap", "tel"):              # o contato de cada cópia vai junto do link dela
             if v.get(k) and v.get(k) != dono.get(k): e[k] = v[k]
         # área e condomínio de cada cópia: o site avisa quando os anúncios do mesmo imóvel divergem

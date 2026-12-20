@@ -1690,7 +1690,7 @@ function quandoTxt(x){
   let t = x.criado ? 'anunciado em ' + new Date(x.criado).toLocaleDateString('pt-BR') + (horas(x.criado) < 1440 ? ' (' + quando(x.criado) + ')' : '')
                    : 'visto pela 1ª vez ' + quando(dataAnuncio(x));
   // a data é a da versão mostrada (a mais recente); se o imóvel já estava no ar antes, avisa
-  if (x.velho) t += ' · já estava no ar antes da coleta';
+  if (x.velho) t += x.desde ? ' · no ar desde ' + new Date(x.desde).toLocaleDateString('pt-BR') : ' · já estava no ar antes da coleta';
   else if (x.desde && new Date(dataAnuncio(x)) - new Date(x.desde) > 2 * 864e5) t += ' · no ar desde ' + new Date(x.desde).toLocaleDateString('pt-BR');
   return t;
 }
@@ -1700,7 +1700,7 @@ function tambem(x){
   const links = x.tambem.map(t => {
     n[t.fonte] = (n[t.fonte] || 0) + 1;
     const quem = (t.quem || '').length > 28 ? t.quem.slice(0, 27) + '…' : t.quem;
-    const nome = t.fonte + (quem ? ` (${quem})` : n[t.fonte] > 1 ? ' ' + n[t.fonte] : '') + (t.breve ? ' · em breve' : '');
+    const nome = t.fonte + (quem ? ` (${quem})` : n[t.fonte] > 1 ? ' ' + n[t.fonte] : '') + (t.breve ? ' · em breve' : '') + (t.pub ? ' · publicado em ' + t.pub.split('-').reverse().join('/') : '');
     return `<a href="${esc(t.url)}" target="_blank" rel="noopener" data-a="abrir" data-id="${esc(x.id)}">${esc(nome)}</a>`;
   });
   return `<div class="tambem">Também em: ${links.join(', ')}</div>`;
