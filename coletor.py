@@ -2169,7 +2169,12 @@ def maisveloz_ler(guardado):
     for slug, bairro in NOMES_BAIRRO.items():
         p = 1
         while True:
-            h = _get_pc(f"{base}/imoveis/regioes/rj/rio-de-janeiro/{slug}" + (f"?page={p}" if p > 1 else ""))
+            try:
+                h = _get_pc(f"{base}/imoveis/regioes/rj/rio-de-janeiro/{slug}" + (f"?page={p}" if p > 1 else ""))
+            except urllib.error.HTTPError as e:
+                if e.code == 404:   # bairro que o site não tem (a lista de bairros cresceu em 17/12/2026)
+                    break
+                raise
             cards = re.split(r'<a[^>]+href="/property/', h)[1:]
             for c in cards:
                 cod = re.match(r"([A-Z0-9]+)", c).group(1)
@@ -2229,7 +2234,7 @@ def atualizar_pc_outras(guardado, tudo=False, so=None):
             log(f"{nome}: {len(achados)} imóveis")
         except Exception as e:
             falhas.append(nome); log(f"{nome}: falhou {repr(e)[:150]}")
-    def por_pagina(nome, sitemap, filtro, parser):
+    def por_pagina(nome, sitemap, filtro, parser, limite=None):
         try:
             xml = _get_pc(sitemap)
             urls = {}
@@ -2239,7 +2244,7 @@ def atualizar_pc_outras(guardado, tudo=False, so=None):
                 g = guardado.get(loc)
                 if g and g.get("t") and mod and mod[:19] > g["t"][:19]:
                     g["t"] = ""
-            _, novo, lidas, erro = _ler_site_rio(nome, urls, parser, guardado, tudo, True, get=_get_pc, rever_h=24 * 7)
+            _, novo, lidas, erro = _ler_site_rio(nome, urls, parser, guardado, tudo, True, get=_get_pc, rever_h=24 * 7, limite=limite)
             for u in [u for u, g in guardado.items() if g.get("site") == nome and u not in urls]:
                 del guardado[u]
             guardado.update(novo)
@@ -2262,7 +2267,7 @@ def atualizar_pc_outras(guardado, tudo=False, so=None):
     if quer("Lopes Enjoy"):
         por_pagina("Lopes Enjoy", PC_SITES["Lopes Enjoy"] + "/sitemap.xml",
                    lambda u: re.search(r"/imoveis/(venda|locacao|aluguel)-(apartamento|cobertura|casa|kitnet|studio|loft|flat)[a-z-]*?-(%s)-" % bairros_re, u)
-                   and "barra-da-tijuca" not in u, enjoy_item)
+                   and "barra-da-tijuca" not in u, enjoy_item, limite=400)   # 120 páginas levavam 2 min; com o limite de 1 h dá para esvaziar a fila (1.200) em 3 rodadas
     if quer("Paiva Soluções"):
         por_pagina("Paiva Soluções", PC_SITES["Paiva Soluções"] + "/sitemap.xml", lambda u: "/imovel/" in u, paiva_item)
     return falhas
