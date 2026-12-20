@@ -132,6 +132,9 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:0}
 .preset-chips button.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
 .preset-chips button.mudou:after{content:" •";color:var(--warn);font-weight:700}
 .preset-chips .salvar{border-style:dashed}
+.preset-chips .juntar{border-style:dashed;color:var(--ink3)}
+.preset-chips .juntar.on2{border-style:solid;color:var(--ink);background:var(--bg2)}
+.presets .juntando{font-size:12px;line-height:1.4;color:var(--ink2)}
 .preset-novo,.preset-card{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg2)}
 .preset-novo .botoes .botao{background:var(--bg)}
 .preset-novo .botoes .botao.prim{background:var(--acc)}
@@ -441,6 +444,16 @@ body.com-amp{overflow:hidden}
 .etq.aberto{background:#cbcbc5;color:#5b5b55;box-shadow:0 0 0 1px rgba(0,0,0,.18)}
 .etq.aberto i{opacity:.55}
 .etq.oculto{opacity:.5;text-decoration:line-through}
+.etq.fora{background:#ecebe6;color:#77776f;border:2px dashed #9b9b93;box-shadow:none;opacity:.8}
+.etq.fora i{filter:grayscale(1);opacity:.6}
+.etq.fora>span:not(.est):not(.fez){text-decoration:line-through;text-decoration-thickness:1px}
+.etq.fora.fav{border-color:var(--star)}
+:root[data-theme="dark"] .etq.fora{background:#2c2c2a;color:#9a9a92;border-color:#6d6d66}
+.card.fora .carrossel,.card.fora img,.pop.fora img{filter:grayscale(1);opacity:.7}
+.card.fora{background:repeating-linear-gradient(135deg,transparent 0 10px,rgba(120,120,110,.06) 10px 20px)}
+.foraaviso{margin:0 0 8px;padding:6px 9px;border-radius:8px;background:rgba(150,60,40,.10);color:#8a3a26;font-size:12px;line-height:1.35}
+.foraaviso a{color:inherit;font-weight:600}
+:root[data-theme="dark"] .foraaviso{background:rgba(220,120,100,.16);color:#f0b3a4}
 .etq.enc1{background:#dbe9ff;color:#1f4e8c}
 .etq.enc2{background:#c9f2d6;color:#0f5a2c}
 :root[data-theme="dark"] .etq.enc1{background:#23406b;color:#d5e5ff}
@@ -1065,7 +1078,7 @@ const passaVisao = x => {
 // encaminhados que saíram do ar: o resumo guardado na hora continua na lista
 function encaminhadosSumidos(){
   if (!['enc', 'con'].includes(st.visao) || !DADOS.anuncios.length) return [];
-  const ha = new Set(); DADOS.anuncios.forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
+  const ha = new Set(); DADOS.anuncios.concat(FORA_L || []).forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
   return Object.entries(MEM.acoes).map(([id, v]) => ({id, sumido: v.r, a: acaoValida(v)}))
     .filter(o => o.sumido && !ha.has(o.id) && o.a.n >= (st.visao === 'con' ? 2 : 1) && !o.id.startsWith('cx-') &&
       (st.neg === 'ambos' || o.sumido.neg === st.neg) && (o.sumido.neg !== 'venda' || VENDA_L))
@@ -1344,9 +1357,25 @@ function caixaInfo(x, aberto = false){
     </dl></details>
     ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" data-a="abrir" data-id="${esc(x.id)}">Ver na Caixa: regras, averbação e dívidas ↗</a>` : ''}${CAIXA_DATA ? ` <span>· lista de ${esc(CAIXA_DATA)}</span>` : ''}</div>`;
 }
-function filtrar(){
+/* anúncios que saíram do ar (fora.json: a coleta conferiu o link e não abre mais): ficam com fotos e dados, esmaecidos.
+   Aparecem quando a pessoa liga "Incluir fora do ar", e sempre que são favoritos (Só favoritos) ou encaminhados */
+var FORA_L = null, FORA_CARREGANDO = null, FORA_TENTOU = 0;
+const incluiFora = () => !!st.fora || st.soFav || ['enc', 'con'].includes(st.visao);
+function carregarFora(){
+  if (FORA_L || FORA_CARREGANDO || Date.now() - FORA_TENTOU < 60000) return FORA_CARREGANDO;   // se falhar, só tenta de novo daqui a 1 min
+  FORA_TENTOU = Date.now();
+  FORA_CARREGANDO = fetch('fora.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : null)
+    .catch(() => null).then(v => {
+      if (!v) { FORA_CARREGANDO = null; return; }
+      FORA_L = (v.anuncios || []).map(x => (x.fora = x.fora || '1', x));
+      FORA_CARREGANDO = null;
+      redesenhar();
+    });
+  return FORA_CARREGANDO;
+}
+function filtrarUm(){
   const regras = regrasRua();
-  return DADOS.anuncios.filter(x =>
+  const ok = x =>
     !ruaOculta(x, regras) &&
     casaBusca(x) &&
     (x.fonte === 'Caixa' ? cxOk(x) : st.fontes.includes(x.fonte) && (st.neg === 'ambos' || (x.neg || 'aluguel') === st.neg)) &&
@@ -1362,8 +1391,41 @@ function filtrar(){
     (ehUltimo(x) || passaVisao(x) && (!st.soFav || fav(x)) && (!st.soOport || ehOport(x))) &&   // vistos = já abertos; favoritos à parte   // vistos = já abertos pela pessoa
     (x.fonte !== 'Imobiliárias' || !st.agOff.includes(x.anunciante)) &&
     (st.ocultos === 'mostrar' || (st.ocultos === 'so') === oculto(x)) &&
-    (!st.perim || x.lat == null || noPerimetro(x))
-  );
+    (!st.perim || x.lat == null || noPerimetro(x));
+  const L = DADOS.anuncios.filter(ok);
+  if (!incluiFora()) return L;
+  if (!FORA_L) { carregarFora(); return L; }
+  const ids = new Set(); L.forEach(x => { ids.add(x.id); });
+  return L.concat(FORA_L.filter(x => !ids.has(x.id) && ok(x)));
+}
+/* ver vários filtros salvos ao mesmo tempo (ex.: Tijuca aluguel 1 quarto + Niterói compra 2 quartos): cada anúncio aparece se casar
+   com qualquer um dos escolhidos; o painel de filtros fica de lado enquanto o modo estiver ligado */
+const CHAVES_ST = ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'];
+const idsJuntos = () => st.juntar ? (st.juntos || []).filter(id => MEM.presets[id] && !MEM.presets[id].x && MEM.presets[id].d) : [];
+function comPreset(d, fn){
+  const guarda = {}; CHAVES_ST.forEach(c => guarda[c] = st[c]);
+  const ativo = feicoes().map(f => f.properties.ativo);
+  try {
+    CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; });
+    st.qx = qxDo(d); st.quartos = 0; st.semArea = d.semArea !== false; st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi;
+    st.visao = visaoDe(d); st.soFav = favDe(d); st.soOport = oportDe(d); st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
+    st.faixas = Object.assign({}, guarda.faixas, d.faixas);
+    st.fontes = d.fontes ? d.fontes.filter(f => FONTES.includes(f)) : guarda.fontes;
+    if (d.perim && d.areas) feicoes().forEach(f => f.properties.ativo = d.areas.includes(f.properties.id));
+    return fn();
+  } finally { Object.assign(st, guarda); feicoes().forEach((f, i) => f.properties.ativo = ativo[i]); }
+}
+let cacheJuntos = {k: null, v: null};
+function filtrar(){
+  const ids = idsJuntos();
+  if (!ids.length) return filtrarUm();
+  const vistos = new Set(), saida = [];
+  for (const id of ids) {
+    const d = lerPreset(MEM.presets[id]); if (!d) continue;
+    if (d.neg && d.neg !== 'aluguel' && !VENDA_L) carregarVenda();   // um dos filtros é de compra: precisa da lista de venda
+    for (const x of comPreset(d, filtrarUm)) if (!vistos.has(x.id)) { vistos.add(x.id); saida.push(x); }
+  }
+  return saida;
 }
 const valor = x => x.neg === 'venda' ? x.preco : x.total;
 /* ---------- oportunidades: R$/m² comparado à mediana do mesmo bairro, mesmo tipo e mesmo negócio ---------- */
@@ -1475,7 +1537,7 @@ function poolRef(){
   const k = [DADOS.gerado, DADOS.anuncios.length, JSON.stringify(resto), feicoes().map(f => f.properties.ativo !== false ? 1 : 0).join(''), JSON.stringify(consulta)].join('|');
   if (cachePool.k === k) return cachePool;
   st.visao = 'todos'; st.soFav = false; st.soOport = false;
-  let L; try { L = filtrar(); } finally { st.visao = visao; st.soFav = soFav; st.soOport = soOport; }
+  let L; try { L = filtrar().filter(x => !x.fora); } finally { st.visao = visao; st.soFav = soFav; st.soOport = soOport; }
   const ds = L.map(x => descLocal(x)).filter(Boolean).map(v => v.d).sort((a, b) => b - a);
   const corte = ds.length >= 8 ? Math.max(0.1, ds[Math.floor(ds.length * 0.25)]) : 0.1;
   cachePool = {k, corte, g: cachePool.g + 1}; return cachePool;
@@ -1799,11 +1861,17 @@ function precoGrande(x){
     ? `<div class="preco"><b class="num">${brl(x.preco)}</b><small>à venda</small><span class="selo-venda">VENDA</span>${extra}</div>`
     : `<div class="preco"><b class="num">${brl(x.total)}</b><small${x.iptu ? '' : ' title="O anúncio não informa o IPTU"'}>${x.iptu ? 'aluguel + cond. + IPTU' : 'aluguel + cond. (IPTU não informado)'}</small>${extra}</div>`;
 }
+const foraData = x => { const d = Date.parse(x.fora); return d ? new Date(d).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) : 'data desconhecida'; };
+function avisoFora(x){
+  if (!x.fora) return '';
+  return `<div class="foraaviso"><b>Fora do ar</b> desde ${foraData(x)}${x.incerto ? ' (não consegui confirmar se o link ainda abre)' : ''}. Fotos e dados são de quando ainda estava no ar. ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" data-a="abrir" data-id="${esc(x.id)}">Tentar abrir ↗</a>` : ''}</div>`;
+}
 function card(x){
   if (x.sumido) return cardSumido(x);
-  return `<article class="card ${oculto(x) ? 'oculto' : ''} ${aberto(x) ? 'aberto' : ''} ${ehUltimo(x) ? 'ultimo' : ''}" data-cid="${esc(x.id)}">
+  return `<article class="card ${oculto(x) ? 'oculto' : ''} ${aberto(x) ? 'aberto' : ''} ${ehUltimo(x) ? 'ultimo' : ''} ${x.fora ? 'fora' : ''}" data-cid="${esc(x.id)}">
     ${carrossel(x, {semEstrela:true})}
     <div class="info">
+      ${avisoFora(x)}
       ${precoGrande(x)}
       <div class="quebra num">${x.neg === 'venda' ? '' : 'Aluguel ' + brl(x.aluguel) + ' · '}Cond. ${x.condominio ? brl(x.condominio) : '—'}${x.iptu ? ' · IPTU ' + brl(x.iptu) : ''}</div>
       <div class="meta">${esc(detalhes(x))}${x.area ? ' · ' + brl(valor(x) / x.area) + '/m²' : ''}</div>
@@ -1825,9 +1893,10 @@ function icones(x){
         </div>`;
 }
 function popup(x){
-  return `<div class="pop">
+  return `<div class="pop${x.fora ? ' fora' : ''}">
     ${carrossel(x, {semEstrela:true})}
     <div class="corpo">
+      ${avisoFora(x)}
       <div class="duas"><div>
       ${precoGrande(x)}
       <div class="precos num">
@@ -1982,7 +2051,7 @@ function reabrirPino(id, vezes = 24){
   else pinoQuerido = null;
 }
 function abrirPino(id){
-  const x = DADOS.anuncios.find(y => y.id === id) || DADOS.anuncios.find(y => outrosIds(y).includes(id));
+  const x = DADOS.anuncios.find(y => y.id === id) || DADOS.anuncios.find(y => outrosIds(y).includes(id)) || (FORA_L && FORA_L.find(y => y.id === id));
   const m = x && marcadores.get(x.id); if (!m) return;
   if (!mapa.getBounds().pad(0.2).contains(m.getLatLng())) return;
   if (m === pinoSolto) { m.openPopup(); return; }
@@ -2002,6 +2071,7 @@ function icone(x){
   if (x.fonte === 'Caixa') c.push('cx');
   if (ehNovo(x)) c.push('novo');
   if (x.em_breve) c.push('breve');
+  if (x.fora) c.push('fora');
   if (fav(x)) c.push('fav');
   if (aberto(x)) c.push('aberto');
   if (oculto(x)) c.push('oculto');
@@ -2009,12 +2079,12 @@ function icone(x){
   const enc = acaoDe(x).n; if (enc) c.push('enc' + enc);
   const ult = ehUltimo(x); if (ult) c.push('ultimo');
   const op = ehOport(x); if (op) c.push('op');   // oportunidade (pelas etiquetas escolhidas): bolinha vira losango
-  const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', enc === 2 ? 'contatado' : enc ? 'anúncio aberto' : aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
+  const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', x.fora ? 'FORA DO AR desde ' + foraData(x) : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', enc === 2 ? 'contatado' : enc ? 'anúncio aberto' : aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
   return L.divIcon({className:'etq-wrap', iconSize:[0,0], iconAnchor:[0,0], popupAnchor:[0,-12],
     html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}${enc ? `<span class="fez">${enc === 2 ? '✓' : '↗'}</span>` : ''}<span>${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}${ult ? '<em>visto por último</em>' : ''}</div>`});
 }
 // as já abertas ficam por baixo das que ainda não foram vistas
-const ordemPino = x => pinoAtivo === x.id ? 2000 : ehUltimo(x) ? 1500 : aberto(x) ? -500 : 0;
+const ordemPino = x => pinoAtivo === x.id ? 2000 : ehUltimo(x) ? 1500 : x.fora ? -800 : aberto(x) ? -500 : 0;
 function iconeGrupo(n){
   const s = Math.round((n < 10 ? 24 : n < 100 ? 28 : 34) * (TOQUE ? 1 : 1.12));
   return L.divIcon({className:'', html:`<div class="clu num" style="width:${s}px;height:${s}px">${n}</div>`, iconSize:[s,s], iconAnchor:[s/2,s/2]});
@@ -2320,6 +2390,7 @@ let listaAtual = [], mostrados = 0;
 const PASSO = 48;
 function desenharLista(){
   listaAtual = ordenar(visiveis.filter(x => st.endereco === 'todos' || (st.endereco === 'sem' ? x.lat == null : x.lat != null)));
+  listaAtual = listaAtual.filter(x => !x.fora).concat(listaAtual.filter(x => x.fora));   // fora do ar depois dos que estão no ar
   const iu = listaAtual.findIndex(ehUltimo);
   if (iu > 0 && !['enc', 'con'].includes(st.visao)) listaAtual.unshift(listaAtual.splice(iu, 1)[0]);   // o último visto vem primeiro
   if (st.visao === 'enc' || st.visao === 'con') listaAtual.sort((p, q) => acaoDe(q).t - acaoDe(p).t);   // o encaminhamento mais recente primeiro
@@ -2353,8 +2424,9 @@ function quandoFav(x){
   return Math.max(0, ...outrosIds(x).filter(a => m[a] && m[a].v).map(a => m[a].t || 0));
 }
 function listaFav(){
-  const L = DADOS.anuncios.filter(fav);
-  const ha = new Set(); DADOS.anuncios.forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
+  carregarFora();   // favoritos que saíram do ar voltam com fotos e dados completos
+  const L = DADOS.anuncios.filter(fav).concat((FORA_L || []).filter(fav));
+  const ha = new Set(); DADOS.anuncios.concat(FORA_L || []).forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
   // favoritos que saíram do ar: só os que têm resumo guardado (a venda só conta depois de carregada)
   const sumidos = Object.entries(MEM.favoritos).filter(([id, v]) => v.v && v.r && !ha.has(id) && !id.startsWith('cx-') && (v.r.neg !== 'venda' || VENDA_L))
     .map(([id, v]) => ({id, sumido: v.r, t: v.t || 0}));
@@ -2364,7 +2436,7 @@ function listaFav(){
   if (Object.keys(faltam).length) { LS.set('memoria', MEM); Nuvem.marcacao('favoritos', faltam); }
   return {L, sumidos};
 }
-function pintarFavN(){ const n = DADOS.anuncios.filter(fav).length; $('#favN').textContent = n ? String(n) : ''; }
+function pintarFavN(){ const n = DADOS.anuncios.filter(fav).length + (FORA_L || []).filter(fav).length; $('#favN').textContent = n ? String(n) : ''; }
 st.favOrdem ||= 'fav'; st.favNeg ||= 'todos';
 function desenharFav(){
   const {L, sumidos} = listaFav();
@@ -2374,7 +2446,7 @@ function desenharFav(){
   let itens = L.filter(x => ok(neg(x)) && casaBusca(x)).map(x => ({x, t: quandoFav(x), v: valor(x) || 0}))
     .concat(sumidos.filter(o => ok(o.sumido.neg) && casaSumido(o)).map(o => ({o, t: o.t, v: o.sumido.p || 0})));
   itens.sort(st.favOrdem === 'barato' ? (a, b) => a.v - b.v : st.favOrdem === 'caro' ? (a, b) => b.v - a.v : (a, b) => b.t - a.t);
-  const nS = itens.filter(i => i.o).length;
+  const nS = itens.filter(i => i.o || (i.x && i.x.fora)).length;
   $('#contFav').textContent = (consulta.length ? `${itens.length.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} favoritos na busca` : `${itens.length.toLocaleString('pt-BR')} favoritos`) + (nS ? ` · ${nS} ${nS > 1 ? 'saíram' : 'saiu'} do ar` : '') + (st.favNeg !== 'aluguel' && !VENDA_L ? ' · carregando a venda…' : '');
   document.querySelectorAll('#favOrdem button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favOrdem));
   document.querySelectorAll('#favNeg button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favNeg));
@@ -2382,6 +2454,7 @@ function desenharFav(){
   $('#gradeFav').innerHTML = itens.length ? itens.map(i => i.x
     ? card(i.x).replace('<div class="info">', `<div class="info"><div class="quandofav">★ favoritado ${i.t ? quando(new Date(i.t).toISOString()) : ''}</div>`)
     : cardFavSumido(i.o)).join('') : consulta.length && total ? '<div class="vazio">Nenhum favorito casa com a busca.</div>' : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
+  pintarFavN();
 }
 function cardFavSumido(o){
   const s = o.sumido;
@@ -2412,7 +2485,7 @@ function redesenhar(){
   pintarStatus(); pintarMostrar(); pintarAtalhos(); desenharRuas(); pintarPresets();
   guardarFiltros();
 }
-function pintarStatus(){ $('#status').textContent = `${visiveis.length.toLocaleString('pt-BR')} anúncios · atualizado ${DADOS.gerado ? quando(DADOS.gerado) : '—'}`; }
+function pintarStatus(){ const nf = visiveis.filter(x => x.fora).length; $('#status').textContent = `${(visiveis.length - nf).toLocaleString('pt-BR')} anúncios${nf ? ` + ${nf.toLocaleString('pt-BR')} fora do ar` : ''} · atualizado ${DADOS.gerado ? quando(DADOS.gerado) : '—'}`; }
 function trocarVista(v){
   st.vista = v;
   document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
@@ -2638,12 +2711,12 @@ const CICLO_OCULTO = {esconder:'mostrar', mostrar:'so', so:'esconder'};
 var ROT_VISAO = {todos:'Vistos e não vistos', nao:'Não vistos', sim:'Vistos', sem:'Vistos sem encaminhamento', enc:'Encaminhados', con:'Contatados'};
 // rótulo do botão: o que está ligado, junto (ex.: "◆ Oportunidades · não vistos")
 function rotuloVisao(){
-  const p = [st.soOport && '◆ Oportunidades', st.soFav && '★ Favoritos'].filter(Boolean);
+  const p = [st.soOport && '◆ Oportunidades', st.soFav && '★ Favoritos', st.fora && '⛔ Com fora do ar'].filter(Boolean);
   if (st.visao !== 'todos') p.push(p.length ? ROT_VISAO[st.visao].toLowerCase() : 'Só ' + ROT_VISAO[st.visao].toLowerCase());
   return p.join(' · ') || '◌ Vistos e não vistos';
 }
 function pintarMostrar(){
-  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => { b.classList.toggle('on', st.visao !== 'todos' || st.soFav || st.soOport); b.textContent = rotuloVisao(); });
+  document.querySelectorAll('.tg[data-tg=novos]').forEach(b => { b.classList.toggle('on', st.visao !== 'todos' || st.soFav || st.soOport || !!st.fora); b.textContent = rotuloVisao(); });
   if (menuVisao) pintarMenuVisao();
   const n = DADOS.anuncios.reduce((s, x) => s + (oculto(x) ? 1 : 0), 0);
   document.querySelectorAll('.tg[data-tg=oculto]').forEach(b => {
@@ -2665,6 +2738,7 @@ function pintarMenuVisao(){
   menuVisao.querySelectorAll('[data-vis]').forEach(x => x.classList.toggle('on', st.visao === x.dataset.vis));
   menuVisao.querySelector('[data-so=fav]').classList.toggle('on', st.soFav);
   menuVisao.querySelector('[data-so=oport]').classList.toggle('on', st.soOport);
+  menuVisao.querySelector('[data-so=fora]').classList.toggle('on', !!st.fora);
 }
 function abrirMenuVisao(b){
   fecharMenuVisao(); if (typeof fecharMenuAt === 'function') fecharMenuAt();
@@ -2672,7 +2746,8 @@ function abrirMenuVisao(b){
   m.className = 'at-menu visao'; m.dono = b;
   m.innerHTML = Object.entries(ROT_VISAO).map(([v, r]) => `<button type="button" data-vis="${v}">${r}</button>`).join('') +
     '<hr><button type="button" class="tog" data-so="fav">★ Só favoritos</button><button type="button" class="tog" data-so="oport">◆ Só oportunidades</button>' +
-    '<small>Estes dois se somam ao de cima.<br>Encaminhados: abri no site ou entrei em contato.<br>Contatados: WhatsApp ou ligação.</small>';
+    '<button type="button" class="tog" data-so="fora" title="Anúncios que a coleta viu e que já não abrem: ficam esmaecidos, com fotos e dados">⛔ Incluir fora do ar' + (DADOS.n_fora ? ` (${DADOS.n_fora})` : '') + '</button>' +
+    '<small>Estes se somam ao de cima. Favoritos e encaminhados aparecem sempre, mesmo fora do ar.<br>Encaminhados: abri no site ou entrei em contato.<br>Contatados: WhatsApp ou ligação.</small>';
   const r = b.getBoundingClientRect();
   m.style.position = 'fixed'; m.style.top = (r.bottom + 6) + 'px';
   m.style.left = Math.max(10, Math.min(r.left, innerWidth - 270)) + 'px';
@@ -2680,6 +2755,7 @@ function abrirMenuVisao(b){
     const x = e.target.closest('button'); if (!x) return; e.stopPropagation();
     if (x.dataset.vis) st.visao = x.dataset.vis;
     else if (x.dataset.so === 'fav') st.soFav = !st.soFav;
+    else if (x.dataset.so === 'fora') { st.fora = !st.fora; if (st.fora) carregarFora(); }
     else st.soOport = !st.soOport;
     pintarMostrar(); REPINTA.forEach(f => f()); redesenhar();
   });
@@ -2891,7 +2967,7 @@ async function copiar(txt){
   catch { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
   toast('Copiado');
 }
-const porId = id => DADOS.anuncios.find(x => x.id === id);
+const porId = id => DADOS.anuncios.find(x => x.id === id) || (FORA_L && FORA_L.find(x => x.id === id)) || undefined;
 // fotos: trilho horizontal que acompanha o dedo/mouse e desliza suave até a próxima
 function carregarVizinhas(carr, i){
   const imgs = carr.querySelectorAll('.trilho img');
@@ -3156,7 +3232,7 @@ function novosPresets(){
       st.fontes = d.fontes ? d.fontes.filter(f => FONTES.includes(f)) : guarda.fontes;
       if (d.perim && d.areas) feicoes().forEach(f => f.properties.ativo = d.areas.includes(f.properties.id));
       const t = MEM.visitas[kv];
-      out[p.id] = filtrar().filter(x => tNovo(x) > t).map(x => x.id);
+      out[p.id] = filtrarUm().filter(x => !x.fora && tNovo(x) > t).map(x => x.id);
       feicoes().forEach((f, i) => f.properties.ativo = ativo[i]);
     }
   } finally {
@@ -3243,13 +3319,16 @@ function pintarPresets(){
   LS.set('preset_aberto', presetAberto);
   let mudou = false;
   const NOV = novosPresets();
+  const juntar = !!st.juntar && L.length > 0, sel = new Set(idsJuntos());
   const chipsHtml = L.map(p => {
-    const d = lerPreset(p), igual = !!d && assinatura(d) === sig, aberto = p.id === abertoOk, n = (NOV[p.id] || []).length;
+    const d = lerPreset(p), igual = !!d && assinatura(d) === sig, aberto = !juntar && p.id === abertoOk, n = (NOV[p.id] || []).length;
     if (aberto) mudou = !igual;
+    if (juntar) return `<button type="button" data-preset="${esc(p.id)}" class="${sel.has(p.id) ? 'on' : ''}" aria-pressed="${sel.has(p.id)}"${n ? ` title="${n} anúncio${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''} desde a última vez que você abriu este filtro"` : ''}>${sel.has(p.id) ? '☑' : '☐'} ${esc(p.nome)}${n ? `<b class="novos">${n} novo${n > 1 ? 's' : ''}</b>` : ''}</button>`;
     return `<button type="button" data-preset="${esc(p.id)}" class="${aberto || (igual && !abertoOk) ? 'on' : ''} ${aberto && !igual ? 'mudou' : ''}" aria-expanded="${aberto}"${n ? ` title="${n} anúncio${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''} desde a última vez que você abriu este filtro"` : ''}>${esc(p.nome)}${n ? `<b class="novos">${n} novo${n > 1 ? 's' : ''}</b>` : ''}</button>`;
   }).join('');
-  let h = `<div class="preset-chips">${chipsHtml}${presetNovo ? '' : `<button type="button" class="salvar" data-pa="novo">+ Salvar ${L.length ? 'novo' : 'os filtros atuais'}</button>`}</div>`;
-  if (presetNovo) h += `<form class="preset-novo"><input value="${esc(nomeSugerido())}" maxlength="60" aria-label="Nome do filtro salvo">
+  let h = `<div class="preset-chips">${chipsHtml}${presetNovo || juntar ? '' : `<button type="button" class="salvar" data-pa="novo">+ Salvar ${L.length ? 'novo' : 'os filtros atuais'}</button>`}${L.length >= 2 && !presetNovo ? `<button type="button" class="juntar${juntar ? ' on2' : ''}" data-pa="juntar" title="Mostrar no mapa e na lista a soma de vários filtros salvos">${juntar ? '✕ Sair de ver vários' : '⧉ Ver vários juntos'}</button>` : ''}</div>`;
+  if (juntar) h += `<div class="nota juntando">${sel.size ? `Mostrando a soma de ${sel.size} filtro${sel.size > 1 ? 's' : ''} salvo${sel.size > 1 ? 's' : ''}: cada anúncio aparece se casar com qualquer um deles. Os filtros do painel ficam de lado até você sair.` : 'Toque nos filtros salvos que quer ver ao mesmo tempo. Enquanto nenhum estiver marcado, valem os filtros do painel.'}</div>`;
+  else if (presetNovo) h += `<form class="preset-novo"><input value="${esc(nomeSugerido())}" maxlength="60" aria-label="Nome do filtro salvo">
     <div class="botoes"><button type="button" class="botao" data-pa="cancelar">Cancelar</button><button class="botao prim">Salvar</button></div></form>`;
   else if (abertoOk) {
     const p = MEM.presets[abertoOk];
@@ -3298,6 +3377,17 @@ $('#presets').addEventListener('click', e => {
   if (!a && !id) return;   // botão "Salvar" do formulário
   if (editando) { toast('Salve ou cancele a edição do desenho primeiro'); return; }
   if (document.activeElement && document.activeElement.matches('#presets input')) document.activeElement.blur();
+  if (id && st.juntar) {   // modo "ver vários juntos": marca e desmarca filtros, sem aplicar nenhum no painel
+    const j = st.juntos || [], tira = j.includes(id);
+    st.juntos = tira ? j.filter(k => k !== id) : j.concat(id);
+    if (!tira) marcarPresetVisto(id);
+    guardarFiltros(); redesenhar(); return;
+  }
+  if (a === 'juntar') {
+    presetNovo = false; st.juntar = !st.juntar; st.juntos = st.juntar && presetAberto ? [presetAberto] : [];
+    if (st.juntar) presetAberto = null;
+    guardarFiltros(); redesenhar(); return;
+  }
   if (id) { presetNovo = false; marcarPresetVisto(id); if (presetAberto === id) presetAberto = null; else { presetAberto = id; aplicarPreset(id); } }
   else if (a === 'novo') { presetNovo = true; presetAberto = null; pintarPresets(); const i = $('#presets input'); i.focus(); i.select(); return; }
   else if (a === 'cancelar') presetNovo = false;
@@ -3391,6 +3481,7 @@ async function carregarDados(){
       DADOS = d;
       if (VENDA_L) DADOS.anuncios = DADOS.anuncios.concat(VENDA_L);
       if (CAIXA_L) DADOS.anuncios = DADOS.anuncios.concat(CAIXA_L);
+      if (FORA_L) { FORA_L = null; FORA_TENTOU = 0; carregarFora(); }
       desenharFontes(); desenharAreas(); redesenhar(); avisoBancarios(); pintarCobertura();
     }
     if (st.neg !== 'aluguel') carregarVenda();

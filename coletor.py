@@ -2457,6 +2457,115 @@ def registrar_sumidos(estado_antes, estado, t):
     salvar(SUMIDOS, sum_)
     return sum_
 
+# ---------------- sumiu da busca não é saiu do ar: reverificação dos links ----------------
+# Um anúncio que a busca deixa de mostrar (limite de páginas, filtro, instabilidade) muitas vezes segue aberto.
+# Em vez de apagar, a coleta marca "ausente" e confere o link (a API do VivaReal, a página do QuintoAndar, a página do
+# anúncio nos demais): no ar → continua na lista; fora do ar → vai para fora.json com fotos e dados, e a página mostra
+# esmaecido. Sem como conferir (OLX, Imovelweb, Loft: bloqueiam robôs) → sai como antes. Bloqueio nunca é contornado:
+# erro 403/429 ou rede = "não deu para saber", a conferência desse site para na rodada.
+FORA = DADOS / "fora.json"
+FORA_DIAS = 30            # quanto tempo o anúncio fora do ar fica guardado
+CONF_HORAS = 24           # confirmado no ar: só se confere de novo depois disso
+VERIF_POR_RODADA = 250    # conferências por rodada (o resto espera a próxima)
+INCERTO_DIAS = 3          # sem conseguir confirmar por tanto tempo: vai para "fora do ar" como não confirmado
+GENERICO_DIAS = 7         # sites sem conferência segura (só a página): no máximo tantos dias sem aparecer na busca
+VERIFICAVEIS = ("QuintoAndar", "VivaReal", "Chaves na Mão", "Imobiliárias")
+_MARCAS_FORA = ("imovel indisponivel", "anuncio indisponivel", "imovel nao encontrado", "anuncio nao encontrado", "nao esta mais disponivel",
+                "pagina nao encontrada", "imovel nao esta disponivel", "ja foi vendido", "ja foi alugado", "anuncio expirado",
+                "anuncio removido", "oferta encerrada", "imovel vendido", "imovel alugado")
+
+def _checar_link(it):
+    """"vivo", "fora" ou None (não deu para saber: bloqueio, erro de rede, página que não entendi)."""
+    fonte, venda = it.get("fonte"), it.get("neg") == "venda"
+    iid = str(it.get("id") or "").split("-", 1)[-1]
+    try:
+        if fonte == "VivaReal":   # a mesma API da busca, filtrando pelo código do anúncio
+            p = {"business": "SALE" if venda else "RENTAL", "listingType": "USED", "addressState": "Rio de Janeiro", "addressCountry": "Brasil",
+                 "size": "1", "from": "0", "includeFields": "search(totalCount)", "categoryPage": "RESULT", "id": iid}
+            d = http_json(VR_URL + "?" + urllib.parse.urlencode(p), VR_HDR, tentativas=2)["search"]
+            return "vivo" if d.get("totalCount") else "fora"
+        if fonte == "QuintoAndar":   # a página traz o estado do imóvel: "publicado" = no ar
+            h = _get_html(f"https://www.quintoandar.com.br/imovel/{iid}/" + ("comprar" if venda else "alugar"))
+            m = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', h, re.S)
+            if not m:
+                return None
+            hi = json.loads(m.group(1))["props"]["pageProps"]["initialState"]["house"]["houseInfo"]
+            return "vivo" if str(hi.get("id") or "") == iid and hi.get("status") in ("publicado", "published") else "fora"
+        url = it.get("url") or ""   # Chaves na Mão, imobiliárias: a própria página do anúncio
+        if not url:
+            return None
+        req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "pt-BR,pt;q=0.9"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            final, h = r.geturl(), r.read(900_000).decode("utf-8", "replace")
+        cod = str(it.get("id") or "").split("-", 2)[-1].lower()
+        if len(cod) >= 4 and cod in url.lower() and cod not in final.lower():   # mandou para a lista ou a página inicial
+            return "fora"
+        vis = re.sub(r"<(script|style)\b.*?</\1>", " ", h, flags=re.S | re.I)
+        vis = sem_acento(re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", vis))).lower()[:4000]
+        return "fora" if any(m in vis for m in _MARCAS_FORA) else "vivo"
+    except urllib.error.HTTPError as e:
+        return "fora" if e.code in (404, 410) else None
+    except Exception:
+        return None
+
+def _vale_guardar(v, perim):
+    """Só vale conferir e guardar o que a página mostraria (dentro da área e dos filtros)."""
+    if v.get("neg") == "venda":
+        return bool(v.get("preco")) and sem_acento(v.get("cidade")) in CIDADES_OK and na_area(v, perim)
+    return passa_filtro(v) and na_area(v, perim)
+
+def reverificar_ausentes(estado, venda, t, perim=None, limite=None):
+    """Confere o link dos anúncios que a busca deixou de mostrar. Devolve um resumo para o log."""
+    perim = perim if perim is not None else ler_perimetro()
+    fora = carregar(FORA, {})
+    cand = []
+    for d in (estado, venda):
+        for k, v in list(d.items()):
+            if not isinstance(v, dict) or not v.get("ausente"):
+                continue
+            if v.get("fonte") not in VERIFICAVEIS or not _vale_guardar(v, perim):
+                del d[k]; continue   # sem como conferir, ou fora da área: sai como antes
+            cand.append((d, k, v))
+    cand.sort(key=lambda c: c[2].get("verif") or "")   # nunca conferidos primeiro
+    cont = {"vivo": 0, "fora": 0, "incerto": 0, "pulado": 0}
+    seguidas, parado = {}, set()
+    feitos = 0
+    for d, k, v in cand:
+        f = v["fonte"]
+        dias_aus = (t - datetime.fromisoformat(v["ausente"])).total_seconds() / 86400
+        conf = v.get("conf")
+        if conf and (t - datetime.fromisoformat(conf)).total_seconds() < CONF_HORAS * 3600 and not (f in ("Chaves na Mão", "Imobiliárias") and dias_aus > GENERICO_DIAS):
+            cont["pulado"] += 1; continue   # confirmado há pouco: segue no ar
+        res = None
+        if feitos < (limite or VERIF_POR_RODADA) and f not in parado:
+            res = _checar_link(v); feitos += 1
+            v["verif"] = iso(t)   # só marca quem foi mesmo conferido (os que ficaram para a próxima rodada vêm primeiro)
+            time.sleep(random.uniform(0.25, 0.6))
+            seguidas[f] = seguidas.get(f, 0) + 1 if res is None else 0
+            if seguidas[f] >= 5:
+                parado.add(f); log(f"Reverificação: {f} não respondeu 5 vezes seguidas; paro por aqui nesta rodada")
+        if res == "vivo":
+            v["conf"] = iso(t); cont["vivo"] += 1
+            if f in ("Chaves na Mão", "Imobiliárias") and dias_aus > GENERICO_DIAS:   # só a página diz que está no ar: não vale para sempre
+                fora[k] = {"it": v, "fora": iso(t), "nv": "incerto"}; del d[k]; cont["fora"] += 1
+            continue
+        if res == "fora" or (res is None and not conf and dias_aus > INCERTO_DIAS):
+            fora[k] = {"it": v, "fora": iso(t), "nv": "confirmado" if res == "fora" else "incerto"}
+            del d[k]; cont["fora" if res == "fora" else "incerto"] += 1
+    lim = t - timedelta(days=FORA_DIAS)
+    presentes = set(estado) | set(venda)
+    fora = {k: e for k, e in fora.items() if k not in presentes and datetime.fromisoformat(e["fora"]) > lim}
+    for e in fora.values():   # guarda só o que a página usa; descrição e fotos limitadas
+        it = e["it"]
+        for c in ("ausente", "verif", "conf", "det", "sinais"):
+            it.pop(c, None)
+        if len(it.get("fotos") or []) > 8: it["fotos"] = it["fotos"][:8]
+        if len(it.get("descricao") or "") > 1500: it["descricao"] = it["descricao"][:1500]
+    salvar(FORA, fora)
+    log(f"Reverificação de links: {feitos} conferidos ({cont['vivo']} no ar, {cont['fora']} fora do ar, {cont['incerto']} sem confirmar; "
+        f"{cont['pulado']} já confirmados); {len(fora)} fora do ar guardados")
+    return cont
+
 def ligar_reanuncios(lista, estado, ativos):
     """Liga cada anúncio ativo aos ids antigos do mesmo imóvel (que saíram do ar ou expiraram),
     para o favorito/visto seguir o anúncio quando ele é republicado."""
@@ -2522,7 +2631,10 @@ def mesclar(estado, itens, t, fonte_completa=None):
         estado[it["id"]] = it
     if fonte_completa:
         for k in [k for k, v in estado.items() if v["fonte"] == fonte_completa and k not in vistos]:
-            del estado[k]
+            if fonte_completa in VERIFICAVEIS:   # a busca não mostrou: marca e deixa a reverificação dos links decidir
+                estado[k].setdefault("ausente", iso(t))
+            else:
+                del estado[k]
     return len(vistos)
 
 # ---------------- perímetro (lido da memória compartilhada no GitHub Gist) ----------------
@@ -3191,7 +3303,13 @@ def coletar_venda(estado, t, parte):
         except Exception as e:
             log(f"Venda {nome} falhou:", repr(e)[:150])
 
-    saida = {k: v for k, v in antigo.items() if not any(v.get("fonte") == f and filtro(v) for f, filtro in refeito)}
+    saida = {}
+    for k, v in antigo.items():
+        if any(v.get("fonte") == f and filtro(v) for f, filtro in refeito):
+            if k in novos or v.get("fonte") not in VERIFICAVEIS:
+                continue   # trocado pela leitura nova (ou fonte sem como conferir o link: sai como antes)
+            v["ausente"] = v.get("ausente") or iso(t)   # a busca não mostrou: a reverificação dos links decide
+        saida[k] = v
     fontes_antes = {k.split("-")[0] for k in antigo}
     for k, it in novos.items():
         a = antigo.get(k) or {}
@@ -3708,6 +3826,34 @@ def gerar_caixa(perim, t):
                                                  ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"Caixa no site: {len(saida)} imóveis dentro do perímetro")
 
+def gerar_fora_site(perim, t):
+    """site/fora.json: anúncios que saíram do ar (aluguel e venda) com fotos e dados, para a página mostrar esmaecidos.
+    A página só baixa quando a pessoa liga "Mostrar fora do ar" ou abre os Favoritos."""
+    saida, DESC = [], 300
+    for k, e in carregar(FORA, {}).items():
+        v = e.get("it") or {}
+        try:
+            if not _vale_guardar(v, perim):
+                continue
+        except Exception:
+            continue
+        venda = v.get("neg") == "venda"
+        chaves = ["id", "fonte", "url", "lat", "lng", "aprox", "condominio", "iptu", "area", "quartos", "banheiros", "vagas", "bairro", "cidade",
+                  "endereco", "titulo", "primeiro", "anunciante", "tipo", "tel", "zap", "preco", "preco_anterior"] if venda else \
+                 ["id", "fonte", "url", "lat", "lng", "aprox", "aluguel", "condominio", "iptu", "total", "area", "quartos", "banheiros", "vagas",
+                  "bairro", "cidade", "endereco", "titulo", "primeiro", "anunciante", "tipo", "tel", "zap", "total_anterior"]
+        x = {c: v[c] for c in chaves if v.get(c) not in (None, "", False, [])}
+        x["fotos"] = (v.get("fotos") or [])[:4]
+        d = re.sub(r"\s+\n", "\n", (v.get("descricao") or "")).strip()
+        if d: x["desc"] = d[:DESC]
+        x["neg"] = "venda" if venda else "aluguel"
+        x["fora"] = e["fora"]
+        if e.get("nv") == "incerto": x["incerto"] = 1
+        saida.append(x)
+    (SITE / "fora.json").write_text(json.dumps({"gerado": iso(t), "anuncios": saida}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    log(f"Fora do ar no site: {len(saida)}")
+    return len(saida)
+
 def gerar_site(estado, meta):
     t = agora()
     lim_olx = t - timedelta(hours=OLX_VALIDADE_HORAS)
@@ -3839,6 +3985,10 @@ def gerar_site(estado, meta):
     (SITE / "venda.json").write_text(json.dumps({"gerado": iso(t), "anuncios": venda}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"Venda no site: {len(venda)}")
     SITE.mkdir(exist_ok=True)
+    try:
+        n_fora = gerar_fora_site(perim, t)
+    except Exception as e:
+        n_fora = 0; log("Fora do ar (site): falhou:", repr(e)[:150])
     (SITE / "busca.json").write_text(json.dumps(busca, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     # o que a coleta cobre, para a página explicar a quem chega (amigos usam o mapa sem saber do perímetro)
     cobertura = {"areas": [], "bairros": {}}
@@ -3864,7 +4014,7 @@ def gerar_site(estado, meta):
         log("Cobertura: falhou:", repr(e)[:150])
     payload = {"gerado": iso(t), "perimetro_t": PERIM_T, "cobertura": cobertura, "filtros": {"total_max": TOTAL_MAX, "area_min": AREA_MIN},
                "margens": {"exato": MARGEM_EXATO, "aprox": MARGEM_APROX, "padrao": MARGEM_APROX_PADRAO},
-               "fontes": meta.get("fontes", {}), "anuncios": enxuto, "bancarios": meta.get("bancarios") or []}
+               "fontes": meta.get("fontes", {}), "n_fora": n_fora, "anuncios": enxuto, "bancarios": meta.get("bancarios") or []}
     (SITE / "dados.json").write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     import shutil
     shutil.copyfile(PERIM_PADRAO, SITE / "perimetro_padrao.json")
@@ -3891,7 +4041,7 @@ def publicar():
     if not (PUBLICAR / ".git").exists():
         log("Publicação: pasta publicar/ não configurada; pulando")
         return
-    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json",
+    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json",
                  "sw.js", "manifest.json", "icone-180.png", "icone-192.png", "icone-512.png"):
         if (SITE / nome).exists():
             shutil.copyfile(SITE / nome, PUBLICAR / nome)
@@ -4077,19 +4227,29 @@ def main():
             except Exception as e:
                 log("Imovelweb falhou:", repr(e)); registra("Imovelweb", False, obs=str(e)[:200])
 
-    try:
-        registrar_sumidos(estado_antes, estado, t)
-    except Exception as e:
-        log("Registro de sumidos falhou:", repr(e)[:150])
     partes = range(VENDA_PARTES) if ("--venda" in sys.argv or "--completo" in sys.argv) else [meta.get("venda_parte", 0) % VENDA_PARTES]
+    venda_atual = None
     for parte in partes:   # uma parte por rodada; --venda faz todas
         try:
             v = coletar_venda(estado, t, parte)
             if v:
+                venda_atual = v
                 salvar(VENDA, v); meta["venda_t"] = iso(t)
         except Exception as e:
             log("Venda falhou:", repr(e)[:200])
     meta["venda_parte"] = (meta.get("venda_parte", 0) + 1) % VENDA_PARTES
+    try:   # o que sumiu da busca (aluguel e venda): confere o link; no ar continua, fora do ar vai para fora.json
+        vd = venda_atual if venda_atual is not None else carregar(VENDA, {})
+        n_aus = sum(1 for d in (estado, vd) for x in d.values() if isinstance(x, dict) and x.get("ausente"))
+        if n_aus:
+            reverificar_ausentes(estado, vd, t)
+            salvar(VENDA, vd)
+    except Exception as e:
+        log("Reverificação de links falhou:", repr(e)[:200])
+    try:
+        registrar_sumidos(estado_antes, estado, t)
+    except Exception as e:
+        log("Registro de sumidos falhou:", repr(e)[:150])
     try:
         coletar_caixa(t, forcar="--caixa" in sys.argv)
     except Exception as e:
