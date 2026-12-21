@@ -427,7 +427,7 @@ OLX_BAIRROS = ["zona-sul/copacabana", "zona-sul/botafogo", "zona-sul/flamengo", 
                "zona-sul/leme", "zona-sul/ipanema", "zona-sul/leblon", "centro/centro", "centro/santa-teresa",
                "niteroi/centro", "niteroi/inga", "niteroi/icarai"]
 # bairros sem endereço próprio: busca por texto dentro do município do Rio
-OLX_BUSCAS = ["tijuca", "maracana", "praca da bandeira", "rio comprido", "estacio", "lapa", "catumbi"]
+OLX_BUSCAS = ["tijuca", "maracana", "praca da bandeira", "rio comprido", "estacio", "lapa", "catumbi", "fatima"]
 OLX_VARREDURA_HORAS = 24
 OLX_PAGINAS_BAIRRO = 8
 
@@ -3496,6 +3496,14 @@ for _k, _n, _negs in (("cema", "CEMA", ("venda", "aluguel")), ("enjoy", "Lopes E
     for _neg in _negs:
         REGRAS_SITES[f"{_k}-{_neg}"] = {"quem": _n, "neg": _neg, "bairros": ["tijuca"]}
 REGRAS_SITES["paiva-venda"] = {"quem": "Paiva Soluções", "neg": "venda"}
+# a aba Sites deixa trocar a Tijuca por outro bairro do Rio nos links (chave "<regra>@<bairro>");
+# a Miguez não tem o bairro no link e fica sempre na Tijuca
+BAIRROS_LINK_RIO = {"santa-teresa": ["santa teresa"], "laranjeiras": ["laranjeiras"], "catete": ["catete"],
+                    "gloria": ["gloria"], "fatima": ["fatima", "bairro de fatima"]}
+for _k, _r in list(REGRAS_SITES.items()):
+    if _r.get("bairros") == ["tijuca"] and not _k.startswith("miguez"):
+        for _b, _nomes in BAIRROS_LINK_RIO.items():
+            REGRAS_SITES[f"{_k}@{_b}"] = {**_r, "bairros": _nomes}
 
 def novos_por_link(alugueis, vendas):
     def base(v, neg):

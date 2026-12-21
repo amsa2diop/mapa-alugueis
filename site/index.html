@@ -206,6 +206,10 @@ body:not([data-det="1"]) .det-aluguel,body[data-neg=aluguel]:not([data-det="1"])
 .site-links a em.velho{color:#c0392b;font-weight:700}
 .base-filtro{font-size:13px;color:var(--ink2);background:var(--bg2);border-radius:var(--r);padding:10px 14px;margin:0 0 16px}
 .site-links a:hover{background:var(--bg2)}
+.bairro-links{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 16px;font-size:13px}
+.bairro-links button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:14px;padding:5px 12px;font:inherit;cursor:pointer}
+.bairro-links button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bairro-links small{flex-basis:100%;color:var(--ink3);font-size:11.5px}
 .cab-lista{display:flex;align-items:center;justify-content:space-between;padding:16px 24px 4px;gap:12px;flex-wrap:wrap}
 .busca-vista{flex:1 1 100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px}
 .busca-vista{display:none}
@@ -2513,15 +2517,33 @@ function trocarVista(v){
 // Filtro base: Tijuca ou Ingá/São Domingos · apartamento · 2+ quartos · 65 m²+ · condomínio até R$ 1.000 ·
 // venda até R$ 400 mil ou aluguel (com condomínio) até R$ 3.000 · do mais recente ao mais antigo.
 // Cada site recebe o que sabe filtrar pelo endereço; o resto fica por conta da página dele.
-const BASE_FILTRO = 'Tijuca ou Ingá/São Domingos · apartamento · 2+ quartos · 65 m²+ · condomínio até R$ 1.000 · venda até R$ 400 mil ou aluguel até R$ 3.000 · mais recentes primeiro';
+const BASE_FILTRO = 'Tijuca (ou o bairro do Rio escolhido abaixo) ou Ingá/São Domingos · apartamento · 2+ quartos · 65 m²+ · condomínio até R$ 1.000 · venda até R$ 400 mil ou aluguel até R$ 3.000 · mais recentes primeiro';
 const VEND = neg => neg === 'venda';
+// bairro do Rio nos links (escolha no topo da aba; vale só neste aparelho). Onde o site não tem o bairro, o link continua na Tijuca.
+// midas: caminho nas imobiliárias Midas; lopes: caminho na Lopes; olx: endereço no OLX; iw: nome no Imovelweb; tag: hashtag
+const BAIRROS_LINK = [
+  {k:'tijuca', nome:'Tijuca', midas:'tijuca', lopes:'tijuca', olx:'rio-de-janeiro/tijuca', iw:'tijuca', tag:'tijuca'},
+  {k:'santa-teresa', nome:'Santa Teresa', midas:'santa-teresa', lopes:'santa-teresa', olx:'rio-de-janeiro-e-regiao/centro/santa-teresa', iw:'santa-teresa', tag:'santateresa'},
+  {k:'laranjeiras', nome:'Laranjeiras', midas:'laranjeiras', lopes:'laranjeiras', olx:'rio-de-janeiro-e-regiao/zona-sul/laranjeiras', iw:'laranjeiras', tag:'laranjeiras'},
+  {k:'catete', nome:'Catete', midas:'catete', lopes:'catete', olx:'rio-de-janeiro-e-regiao/zona-sul/catete', iw:'catete', tag:'catete'},
+  {k:'gloria', nome:'Glória', midas:'gloria', lopes:'gloria', olx:'rio-de-janeiro-e-regiao/zona-sul/gloria', iw:'gloria', tag:'gloria'},
+  {k:'fatima', nome:'Fátima', midas:'bairro-de-fatima', lopes:null, olx:'rio-de-janeiro-e-regiao/centro?q=fatima', iw:null, tag:'bairrodefatima'},
+];
+let BL = BAIRROS_LINK.find(b => b.k === LS.get('bairroLink', 'tijuca')) || BAIRROS_LINK[0];
+// link que depende do bairro: [rótulo com {B} (nome) ou {T} (hashtag), b => endereço ou null, regra da contagem]
+function resolverLink([t, u, r]){
+  if (typeof u !== 'function') return [t, u, r];
+  let b = BL, url = u(b);
+  if (!url) { b = BAIRROS_LINK[0]; url = u(b); }
+  return [t.replace('{B}', b.nome).replace('{T}', b.tag), url, r && b.k !== 'tijuca' ? r + '@' + b.k : r];
+}
 // sites da plataforma Midas (mesma busca, mesmos parâmetros); só o Rio
-const MIDAS_URL = (dom, neg) => `https://www.${dom}/imoveis/${VEND(neg) ? 'venda' : 'aluguel'}/apartamento/rj/rio-de-janeiro/tijuca#/?tipoNegocio=${VEND(neg) ? 'VA,VL' : 'AA'}&n=1&uf=rj&mb=s&slug=0&page=1&quartos=2,3,4,5&areautil=65,0&valor=0,${VEND(neg) ? 400000 : 3000}&valorCondominio=0,1000&ordem=dataPublicacao-DESC`;
-const OLX_URL = (neg, onde) => `https://www.olx.com.br/imoveis/${neg}/apartamentos/estado-rj/${onde}?pe=${VEND(neg) ? 400000 : 3000}&ros=2&ss=65&sf=1`;
+const MIDAS_URL = (dom, neg, b = BAIRROS_LINK[0]) => `https://www.${dom}/imoveis/${VEND(neg) ? 'venda' : 'aluguel'}/apartamento/rj/rio-de-janeiro/${b.midas}#/?tipoNegocio=${VEND(neg) ? 'VA,VL' : 'AA'}&n=1&uf=rj&mb=s&slug=0&page=1&quartos=2,3,4,5&areautil=65,0&valor=0,${VEND(neg) ? 400000 : 3000}&valorCondominio=0,1000&ordem=dataPublicacao-DESC`;
+const OLX_URL = (neg, onde) => `https://www.olx.com.br/imoveis/${neg}/apartamentos/estado-rj/${onde}${onde.includes('?') ? '&' : '?'}pe=${VEND(neg) ? 400000 : 3000}&ros=2&ss=65&sf=1`;
 // Imovelweb aceita vários bairros no mesmo endereço; 65 m² úteis e mais recentes também vão no link
-const IW_URL = neg => `https://www.imovelweb.com.br/apartamentos-${neg}-inga-niteroi-sao-domingos-niteroi-tijuca-rio-de-janeiro-mais-de-2-quartos-mais-65-m2-util-menos-${VEND(neg) ? 400000 : 3000}-reales-ordem-publicado-maior.html`;
+const IW_URL = (neg, b = BAIRROS_LINK[0]) => b.iw && `https://www.imovelweb.com.br/apartamentos-${neg}-inga-niteroi-sao-domingos-niteroi-${b.iw}-rio-de-janeiro-mais-de-2-quartos-mais-65-m2-util-menos-${VEND(neg) ? 400000 : 3000}-reales-ordem-publicado-maior.html`;
 // lidas pelo PC da pessoa (recusam o servidor do GitHub): têm contagem de novos, como os da coleta
-const midas = (nome, nota, dom, aluguel = true) => { const k = 'midas-' + dom.split('.')[0]; return {nome, nota, links: [['Comprar · Tijuca', MIDAS_URL(dom, 'venda'), k + '-venda']].concat(aluguel ? [['Alugar · Tijuca', MIDAS_URL(dom, 'aluguel'), k + '-aluguel']] : [])}; };
+const midas = (nome, nota, dom, aluguel = true) => { const k = 'midas-' + dom.split('.')[0]; return {nome, nota, links: [['Comprar · {B}', b => MIDAS_URL(dom, 'venda', b), k + '-venda']].concat(aluguel ? [['Alugar · {B}', b => MIDAS_URL(dom, 'aluguel', b), k + '-aluguel']] : [])}; };
 // 3º item de cada link: regra da contagem de novos (sites_novos.json, gerado pela coleta) — só existe para o que a coleta também lê
 const OLX = (bairro, onde, k) => ({nome:'OLX · ' + bairro, nota:'O OLX só aceita um bairro por busca. Já abre com 2+ quartos, 65 m², valor e mais recentes; o site não filtra condomínio.', links:[['Comprar', OLX_URL('venda', onde), 'olx-' + k + '-venda'], ['Alugar', OLX_URL('aluguel', onde), 'olx-' + k + '-aluguel']]});
 const SITES_MANUAIS = [
@@ -2536,16 +2558,16 @@ const SITES_MANUAIS = [
     midas('Melhores Imóveis no Rio', 'Grajaú e Grande Tijuca.', 'melhoresimoveisnorio.com.br', false),
     midas('Okre Imóveis', 'Zona Sul e Tijuca.', 'okreimoveis.com.br'),
     midas('Diluane', 'Zona Sul.', 'diluanenegociosimobiliarios.com'),
-    {nome:'CEMA Imobiliária', nota:'Mais forte de Flamengo a Botafogo. Abre com Tijuca, apartamento, 2 a 4 quartos, valor, 65 m² e mais recentes; o site não filtra condomínio.', links:[['Comprar · Tijuca', 'https://www.cemaimobiliaria.com.br/imoveis/venda/apartamento/2-3-4-quartos/de-0-a-400000-reais/de-65-a-100000-m2?ordenar=recentes&loc=RJ%2FRio+de+Janeiro%2FTijuca', 'cema-venda'], ['Alugar · Tijuca', 'https://www.cemaimobiliaria.com.br/imoveis/aluguel/apartamento/2-3-4-quartos/de-0-a-3000-reais/de-65-a-100000-m2?ordenar=recentes&loc=RJ%2FRio+de+Janeiro%2FTijuca', 'cema-aluguel']]},
-    {nome:'Lopes Enjoy', nota:'Mais venda que aluguel. Abre com Tijuca, apartamento, 2+ quartos, 65 m², valor e mais recentes; o site não filtra condomínio.', links:[['Comprar · Tijuca', 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=Tijuca&operacao=compra&precoMax=400000', 'enjoy-venda'], ['Alugar · Tijuca', 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=Tijuca&operacao=aluguel&precoMax=3000', 'enjoy-aluguel']]},
-    {nome:'Miguez Imobiliária', nota:'Grande Tijuca. Abre com apartamento, 2+ quartos, 65 m², valor e mais recentes.', links:[['Comprar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=400000&FINALIDADE[]=sale&order=data_atualizacao', 'miguez-venda'], ['Alugar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=3000&FINALIDADE[]=rent&order=data_atualizacao', 'miguez-aluguel']]},
-    {nome:'MaisVeloz Imóveis', nota:'Muitos anúncios em Laranjeiras. Só a venda entra no mapa (o aluguel do site só abre no navegador). Abre com Tijuca, apartamento, 2+ quartos, valor e mais recentes; o site não filtra metragem nem condomínio.', links:[['Comprar · Tijuca', 'https://maisvelozimoveis.com.br/?neighborhood=Tijuca&transactionType=sale&type=apartment&maxPrice=400000&minBedrooms=2', 'maisveloz-venda'], ['Alugar · Tijuca', 'https://maisvelozimoveis.com.br/?neighborhood=Tijuca&transactionType=rent&type=apartment&maxPrice=3000&minBedrooms=2']]},
+    {nome:'CEMA Imobiliária', nota:'Mais forte de Flamengo a Botafogo. Abre com o bairro escolhido, apartamento, 2 a 4 quartos, valor, 65 m² e mais recentes; o site não filtra condomínio.', links:[['Comprar · {B}', b => 'https://www.cemaimobiliaria.com.br/imoveis/venda/apartamento/2-3-4-quartos/de-0-a-400000-reais/de-65-a-100000-m2?ordenar=recentes&loc=RJ%2FRio+de+Janeiro%2F' + encodeURIComponent(b.nome), 'cema-venda'], ['Alugar · {B}', b => 'https://www.cemaimobiliaria.com.br/imoveis/aluguel/apartamento/2-3-4-quartos/de-0-a-3000-reais/de-65-a-100000-m2?ordenar=recentes&loc=RJ%2FRio+de+Janeiro%2F' + encodeURIComponent(b.nome), 'cema-aluguel']]},
+    {nome:'Lopes Enjoy', nota:'Mais venda que aluguel. Abre com o bairro escolhido, apartamento, 2+ quartos, 65 m², valor e mais recentes; o site não filtra condomínio.', links:[['Comprar · {B}', b => 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=' + encodeURIComponent(b.nome) + '&operacao=compra&precoMax=400000', 'enjoy-venda'], ['Alugar · {B}', b => 'https://enjoyimoveis.com.br/imoveis?tipo=Apartamento&ordem=mais_recente&areaMin=65&dormitorios=2&bairro=' + encodeURIComponent(b.nome) + '&operacao=aluguel&precoMax=3000', 'enjoy-aluguel']]},
+    {nome:'Miguez Imobiliária', nota:'Grande Tijuca (o link fica sempre na Tijuca). Abre com apartamento, 2+ quartos, 65 m², valor e mais recentes.', links:[['Comprar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=400000&FINALIDADE[]=sale&order=data_atualizacao', 'miguez-venda'], ['Alugar · Tijuca', 'https://miguezimobiliaria.com.br/imoveis/?tipo[]=5&bairro[]=12298&dormitorio=2&medida[MIN]=65&valor[MAX]=3000&FINALIDADE[]=rent&order=data_atualizacao', 'miguez-aluguel']]},
+    {nome:'MaisVeloz Imóveis', nota:'Muitos anúncios em Laranjeiras. Só a venda entra no mapa (o aluguel do site só abre no navegador). Abre com o bairro escolhido, apartamento, 2+ quartos, valor e mais recentes; o site não filtra metragem nem condomínio.', links:[['Comprar · {B}', b => 'https://maisvelozimoveis.com.br/?neighborhood=' + encodeURIComponent(b.nome) + '&transactionType=sale&type=apartment&maxPrice=400000&minBedrooms=2', 'maisveloz-venda'], ['Alugar · {B}', b => 'https://maisvelozimoveis.com.br/?neighborhood=' + encodeURIComponent(b.nome) + '&transactionType=rent&type=apartment&maxPrice=3000&minBedrooms=2']]},
   ]},
-  {titulo:'Portais — Ingá, São Domingos e Tijuca', nota:'A coleta lê só uma parte do OLX e quase nada do Imovelweb. O número verde (+N) conta os anúncios que a coleta viu depois da sua última visita ao link.', itens:[
+  {titulo:'Portais — Ingá, São Domingos e o bairro do Rio escolhido', nota:'A coleta lê só uma parte do OLX e quase nada do Imovelweb. O número verde (+N) conta os anúncios que a coleta viu depois da sua última visita ao link.', itens:[
     OLX('Ingá', 'niteroi/inga', 'inga'),
     OLX('São Domingos', 'niteroi/sao-domingos', 'saodomingos'),
-    OLX('Tijuca', 'rio-de-janeiro/tijuca', 'tijuca'),
-    {nome:'Imovelweb · Ingá, São Domingos e Tijuca', nota:'Bloqueia a coleta desde novembro, então não tem contagem de novos. Os três bairros num link só, com 2+ quartos, 65 m² úteis, valor e mais recentes. No aluguel, marque na página “Inclua condomínio no preço final” (não vai no link).', links:[['Comprar', IW_URL('venda')], ['Alugar', IW_URL('aluguel')]]},
+    {nome:'OLX · {B}', nota:'O OLX só aceita um bairro por busca. Já abre com 2+ quartos, 65 m², valor e mais recentes; o site não filtra condomínio. Fátima não tem endereço próprio no OLX: o link busca a palavra no Rio.', links:[['Comprar · {B}', b => OLX_URL('venda', b.olx), 'olx-tijuca-venda'], ['Alugar · {B}', b => OLX_URL('aluguel', b.olx), 'olx-tijuca-aluguel']]},
+    {nome:'Imovelweb · Ingá, São Domingos e {B}', nota:'Bloqueia a coleta desde novembro, então não tem contagem de novos. Os três bairros num link só, com 2+ quartos, 65 m² úteis, valor e mais recentes. No aluguel, marque na página “Inclua condomínio no preço final” (não vai no link).', links:[['Comprar · {B}', b => IW_URL('venda', b)], ['Alugar · {B}', b => IW_URL('aluguel', b)]]},
   ]},
   {titulo:'Imobiliárias de Niterói', nota:'Self Spin, Lessa, Paiva, Amim, LH Costa, Seg, União, Kiffer, Coluna, Marchipp, AST, Movv, Predial Invest, Accioly e a rede Lopes (Lopes Niterói) já entram na coleta (Paiva e Attria pelo seu computador, às 8h e às 16h); as outras desta lista, não.', itens:[
     {nome:'Self Spin', nota:'Só aluguel (a coleta lê tudo). Abre com apartamento, 2+ quartos, 65 m² e até 3.000. O site não filtra bairro nem condomínio e não ordena por data.', links:[['Alugar · Niterói', 'https://www.selfspin.com.br/imoveis/para-alugar/apartamento/niteroi-rj?precolocacao=0--3000&area=65--10000000&dormitorios=2--3--4', 'selfspin-aluguel']]},
@@ -2555,7 +2577,7 @@ const SITES_MANUAIS = [
     {nome:'Paiva Soluções', nota:'Entra no mapa (venda e aluguel; lida pelo seu computador). A busca do site não vai para o link; o número conta a venda. Anuncia no Edifício dos Bancários.', links:[['Abrir site', 'https://paivasolucoesimobiliarias.com.br/', 'paiva-venda']]},
   ]},
   {titulo:'Imobiliárias do Rio lidas pela coleta', nota:'Entram no mapa como Imobiliárias. A coleta lê devagar, de propósito: o site tem uma barreira anti-robô, e se ela recusar, a leitura para até a rodada seguinte.', itens:[
-    {nome:'Lopes (rede)', nota:'O site da Lopes reúne todas as franquias (Lopes Niterói, Nova Tijuca, Enjoy e outras), com o ponto exato no mapa. A coleta lê venda e aluguel dos bairros do seu perímetro.', links:[['Comprar · Tijuca', 'https://www.lopes.com.br/busca/venda/br/rj/rio-de-janeiro/tijuca/tipo/apartamento'], ['Comprar · Ingá', 'https://www.lopes.com.br/busca/venda/br/rj/niteroi/inga/tipo/apartamento'], ['Alugar · Tijuca', 'https://www.lopes.com.br/busca/aluguel/br/rj/rio-de-janeiro/tijuca']]},
+    {nome:'Lopes (rede)', nota:'O site da Lopes reúne todas as franquias (Lopes Niterói, Nova Tijuca, Enjoy e outras), com o ponto exato no mapa. A coleta lê venda e aluguel dos bairros do seu perímetro.', links:[['Comprar · {B}', b => b.lopes && 'https://www.lopes.com.br/busca/venda/br/rj/rio-de-janeiro/' + b.lopes + '/tipo/apartamento'], ['Comprar · Ingá', 'https://www.lopes.com.br/busca/venda/br/rj/niteroi/inga/tipo/apartamento'], ['Alugar · {B}', b => b.lopes && 'https://www.lopes.com.br/busca/aluguel/br/rj/rio-de-janeiro/' + b.lopes]]},
     {nome:'Notini', nota:'Só venda: Tijuca, Grajaú, Maracanã, Andaraí e arredores. A coleta só pega os anúncios novos (você já viu os que estavam no ar em 16/12). O link abre com os mais recentes; o número conta o que a coleta viu depois da sua última visita.', links:[['Comprar · Rio', 'https://notini.com.br/imoveis/a-venda?ordernar-por=mais-recentes', 'notini-venda'], ['Comprar · Tijuca', 'https://notini.com.br/imoveis/a-venda/rio-de-janeiro-rj/tijuca']]},
   ]},
   {titulo:'Imobiliárias do Rio fora da coleta', nota:'Links já com o filtro base onde o site aceita (a nota de cada um diz o que falta). Real Up e Privilégio fecham os dados a robôs; APSA e Coutinho só abrem no navegador.', itens:[
@@ -2565,7 +2587,7 @@ const SITES_MANUAIS = [
     {nome:'Real Up', nota:'Zona Sul. Sem filtro no link.', links:[['Abrir site', 'https://realup.com.br/']]},
   ]},
   {titulo:'Instagram', nota:'Muito imóvel aparece lá antes dos sites, e o site não consegue ler o Instagram. No app, abra a aba “Recentes” das hashtags. Os perfis vêm do site de cada imobiliária.', itens:[
-    {nome:'Hashtags · Tijuca', largo:true, nota:'Posts mais recentes com a hashtag.', links:['apartamentotijuca', 'imoveistijuca', 'vendatijuca', 'alugueltijuca', 'aptotijuca'].map(h => ['#' + h, 'https://www.instagram.com/explore/tags/' + h + '/'])},
+    {nome:'Hashtags · {B}', largo:true, nota:'Posts mais recentes com a hashtag.', links:['apartamento', 'imoveis', 'venda', 'aluguel', 'apto'].map(h => ['#' + h + '{T}', b => 'https://www.instagram.com/explore/tags/' + h + b.tag + '/'])},
     {nome:'Hashtags · Ingá e São Domingos', largo:true, nota:'Posts mais recentes com a hashtag.', links:['apartamentoinga', 'imoveisinga', 'apartamentosaodomingos', 'imoveisniteroi', 'apartamentoniteroi'].map(h => ['#' + h, 'https://www.instagram.com/explore/tags/' + h + '/'])},
     {nome:'Perfis das imobiliárias', largo:true, nota:'Toque no nome para abrir o perfil.', links:[['RJC','rjcimobiliaria'], ['Família Bacellar','bacellarfamilia'], ['Julio Bogoricin','juliobogoricinimoveisrj'], ['Solange Azevedo','solangeazevedoimoveis'], ['Walker','walker_imobiliaria'], ['Melhores Imóveis no Rio','melhoresimoveisnorio'], ['Nova Época','novaepocaimoveis'], ['Lopes Nova Tijuca','lopesnovatijuca'], ['Privilégio','privilegioimoveis'], ['Okre','okreimoveis'], ['Diluane','diluanenegociosimobiliarios'], ['Aliança Viva','aliancavivaimoveis'], ['Self Spin (Niterói)','self.spin'], ['Lessa (Niterói)','lessa_imoveis'], ['Paiva (Niterói)','paivasolucoesimobiliarias']].map(([n, h]) => [n, 'https://www.instagram.com/' + h + '/'])},
   ]},
@@ -2609,17 +2631,21 @@ function pintarVisitas(){
 }
 setInterval(() => { if (st.vista === 'sites') pintarVisitas(); }, 60000);
 // favoritos da aba Sites: valem em todos os aparelhos do mesmo login
-const favSite = nome => !!(MEM.sitesFav && MEM.sitesFav[slugSite(nome)] && MEM.sitesFav[slugSite(nome)].v);
+const nomeChave = nome => nome.replace('{B}', 'Tijuca');
+// no título do cartão, o bairro que o link de fato usa (o site sem o bairro escolhido fica na Tijuca)
+const nomeBairroCartao = s => { const f = s.links.find(l => typeof l[1] === 'function'); return f && !f[1](BL) ? 'Tijuca' : BL.nome; };
+const favSite = nome => !!(MEM.sitesFav && MEM.sitesFav[slugSite(nomeChave(nome))] && MEM.sitesFav[slugSite(nomeChave(nome))].v);
 function cartaoSite(s){
   const f = favSite(s.nome);
-  return `<div class="site-item${s.largo ? ' largo' : ''}"><div class="site-topo"><b>${esc(s.nome)}</b><button type="button" class="est${f ? ' on' : ''}" data-estrela="${slugSite(s.nome)}" aria-label="${f ? 'Tirar dos favoritos' : 'Favoritar'}" title="${f ? 'Tirar dos favoritos' : 'Favoritar este site'}">${f ? '★' : '☆'}</button></div><small>${esc(s.nota)}</small><div class="site-links">` +
-    s.links.map(([t, u, r]) => `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener" data-k="${chaveVisita(s.nome, t)}"${r ? ` data-r="${r}"` : ''}${s.diario ? ' data-d="1"' : ''}><span>${esc(t)} ↗<b class="novos" hidden></b></span><em></em></a>`).join('') + '</div></div>';
+  return `<div class="site-item${s.largo ? ' largo' : ''}"><div class="site-topo"><b>${esc(s.nome.replace('{B}', nomeBairroCartao(s)))}</b><button type="button" class="est${f ? ' on' : ''}" data-estrela="${slugSite(nomeChave(s.nome))}" aria-label="${f ? 'Tirar dos favoritos' : 'Favoritar'}" title="${f ? 'Tirar dos favoritos' : 'Favoritar este site'}">${f ? '★' : '☆'}</button></div><small>${esc(s.nota)}</small><div class="site-links">` +
+    s.links.map(resolverLink).map(([t, u, r]) => `<a class="lk" href="${esc(u)}" target="_blank" rel="noopener" data-k="${chaveVisita(nomeChave(s.nome), t)}"${r ? ` data-r="${r}"` : ''}${s.diario ? ' data-d="1"' : ''}><span>${esc(t)} ↗<b class="novos" hidden></b></span><em></em></a>`).join('') + '</div></div>';
 }
 function desenharSites(refazer){
   const el = $('#vistaSites');
   if (!el.firstChild || refazer) {
     const y = el.scrollTop, favs = SITES_MANUAIS.flatMap(g => g.itens).filter(it => favSite(it.nome));
     el.innerHTML = '<div class="miolo"><p class="base-filtro"><b>Filtro base:</b> ' + esc(BASE_FILTRO) + '. Cada site aplica o que o endereço dele aceita. Quando você abre um link, o horário fica guardado e aparece embaixo, com o tempo desde a última vez.</p>' +
+      '<div class="bairro-links"><b>Bairro do Rio nos links:</b> ' + BAIRROS_LINK.map(b => `<button type="button" data-bl="${b.k}"${b === BL ? ' class="on"' : ''}>${esc(b.nome)}</button>`).join('') + '<small>Onde o site não tem o bairro (Miguez, Privilégio, Notini; Lopes e Imovelweb em Fátima), o link continua na Tijuca.</small></div>' +
       (favs.length ? `<h2>★ Meus favoritos</h2><p>Os sites que você marcou com a estrela.</p><div class="sites-grade">${favs.map(cartaoSite).join('')}</div>` : '') +
       SITES_MANUAIS.map(g => `<h2>${esc(g.titulo)}</h2><p>${esc(g.nota)}</p><div class="sites-grade">${g.itens.map(cartaoSite).join('')}</div>`).join('') + '</div>';
     el.scrollTop = y;
@@ -2629,6 +2655,8 @@ function desenharSites(refazer){
 }
 function atualizarSites(){ if ($('#vistaSites').firstChild) desenharSites(true); }
 $('#vistaSites').addEventListener('click', e => {
+  const bl = e.target.closest('[data-bl]');
+  if (bl) { BL = BAIRROS_LINK.find(b => b.k === bl.dataset.bl) || BAIRROS_LINK[0]; LS.set('bairroLink', BL.k); desenharSites(true); return; }
   const est = e.target.closest('.est');
   if (est) {
     const k = est.dataset.estrela; MEM.sitesFav ||= {};
