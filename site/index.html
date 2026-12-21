@@ -2098,6 +2098,7 @@ function desenharMapa(){
     m.on('popupopen', () => { pinoAtivo = x.id; LS.set('pino_aberto', x.id); marcarAberto(x.id); pintarPino(x.id); });
     m.on('popupclose', () => { if (pinoAtivo === x.id) { pinoAtivo = null; if (!reabrindo) LS.set('pino_aberto', null); } pintarPino(x.id); });
     m.on('popupclose', () => setTimeout(soltarUltimo, 400));
+    m.on('popupclose', () => setTimeout(() => { if (redesenharDepois && !pinoAtivo && !reabrindo) redesenhar(); }, 450));
     marcadores.set(x.id, m);
     return m;
   }));
@@ -2119,10 +2120,12 @@ camadaPinos.on('unspiderfied', () => setTimeout(soltarUltimo, 300));
 // 1) em cima do pino, se couber inteiro; 2) embaixo, se couber inteiro; 3) ao lado do pino, usando a altura toda
 // do mapa; 4) sem espaço ao lado (celular), por cima do mapa com a altura toda. Só ganha rolagem por dentro
 // quando o anúncio é mais alto que o próprio mapa.
+// reposiciona o balão sem refazer o conteúdo: popup.update() recria o HTML (as fotos recarregam e a galeria volta à 1ª)
+function ajustarPopup(p){ p._updateLayout(); p._updatePosition(); }
 function encaixarPopup(p){
   const c = p && p._container; if (!c || !p._map || !p.isOpen()) return;
   const tam = mapa.getSize(), pt = mapa.latLngToContainerPoint(p.getLatLng()), marg = 10, pino = 14, ANC = 12;
-  p.options.offset = L.point(0, 7); p.options.maxHeight = null; p.update();
+  p.options.offset = L.point(0, 7); p.options.maxHeight = null; ajustarPopup(p);
   const topo = POP_TOPO, faixa = tam.y - topo - marg - 10;   // altura útil do mapa (abaixo da barra de cima)
   let h = c.offsetHeight; const w = c.offsetWidth;
   const cima = pt.y - pino - topo, baixo = tam.y - pt.y - pino - marg;
@@ -2132,7 +2135,7 @@ function encaixarPopup(p){
   if (h <= cima) { modo = 'cima'; dx = lado(pt.x); oy = 7; }
   else if (h <= baixo) { modo = 'baixo'; dx = lado(pt.x); oy = h + 2 * ANC + 2; }
   else {
-    if (h > faixa) { p.options.maxHeight = Math.max(160, faixa); p.update(); h = c.offsetHeight; }
+    if (h > faixa) { p.options.maxHeight = Math.max(160, faixa); ajustarPopup(p); h = c.offsetHeight; }
     const T = Math.min(Math.max(topo + 10, pt.y - h / 2), tam.y - marg - h);   // topo do balão, centrado no pino
     if (dirLivre >= w || esqLivre >= w) {
       modo = 'lado';
@@ -2145,7 +2148,7 @@ function encaixarPopup(p){
     }
     oy = T + h - pt.y + ANC;
   }
-  p.options.offset = L.point(dx, oy); p.update();
+  p.options.offset = L.point(dx, oy); ajustarPopup(p);
   c.classList.toggle('pop-abaixo', modo !== 'cima');
   const tip = c.querySelector('.leaflet-popup-tip-container'); if (tip) tip.style.marginLeft = (-20 - dx) + 'px';
 }
@@ -2475,8 +2478,16 @@ $('#gradeFav').addEventListener('click', e => { const b = e.target.closest('[dat
 
 /* ================= render geral ================= */
 let visiveis = [];
+let chaveMapa = '', redesenharDepois = false;
 function redesenhar(){
   visiveis = filtrar();
+  // com um balão aberto e os mesmos anúncios na tela (ex.: a nuvem só confirmou o "visto"), não fecha e reabre o balão:
+  // o mapa é refeito quando ele fechar
+  const chave = visiveis.map(x => x.id).join(',');
+  if (pinoAtivo && st.vista === 'mapa' && chave === chaveMapa && mapa._popup && mapa._popup.isOpen()) {
+    redesenharDepois = true; pintarStatus(); pintarFavN(); return;
+  }
+  chaveMapa = chave; redesenharDepois = false;
   const pino = pinoAtivo || pinoQuerido;   // o balão aberto volta a abrir depois do redesenho
   reabrindo = true; mapa.closePopup(); pinoAtivo = null;
   desenharMapa();
