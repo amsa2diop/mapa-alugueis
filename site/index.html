@@ -877,12 +877,14 @@ function guardarFiltros(){
 function aplicarPrefsDaNuvem(){
   if (!MEM.filtros || (MEM.filtros_t || 0) <= prefsAplicadas) return false;
   const p = fontesNovas(MEM.filtros);
-  for (const k of Object.keys(p)) if (k !== 'tema') st[k] = p[k];
+  for (const k of Object.keys(p)) if (k !== 'tema' && k !== 'vista') st[k] = p[k];   // a aba aberta é de cada aparelho
   if (p.tema && p.tema !== modoTema) { modoTema = p.tema; LS.set('tema', modoTema); aplicarTema(); }
   prefsAplicadas = MEM.filtros_t; LS.set('prefs_t', prefsAplicadas); LS.set('filtros3', st);
+  // o que este aparelho ajusta ao aplicar (ex.: fontes novas) não volta para a nuvem como mudança: sem isso, dois
+  // aparelhos abertos ficavam regravando um ao outro, e cada regravação redesenhava a tela (balão piscando)
+  MEM.filtros = prefsAtuais(); LS.set('memoria', MEM);
   REPINTA.forEach(f => f());
   desenharFontes(); pintarMostrar();
-  trocarVista(st.vista);
   return true;
 }
 const Nuvem = {
@@ -964,12 +966,7 @@ const Nuvem = {
       }
       this.cancelar = this.ref.onSnapshot(s => {
         if (!s.exists || s.metadata.hasPendingWrites) return;
-        const vis = m => JSON.stringify([m.favoritos, m.vistos, m.abertos, m.presets, m.ruas, m.acoes, m.perimetro_t, m.filtros_t]);
-        const antes = vis(MEM);
-        MEM = juntar(MEM, this.ler(s.data())); LS.set('memoria', MEM);
-        const prefs = aplicarPrefsDaNuvem(); atualizarSites();
-        if (!prefs && vis(MEM) === antes) return;   // só mudou o que não aparece (ex.: horário de visita a um site)
-        if (!editando) { desenharPerimetro(); desenharAreas(); redesenhar(); }
+        this.chegou(s.data());
       }, () => this.marcar('err', 'sem acesso', u.photoURL));
       LS.set('memoria', MEM);
       this.registrarUso();
@@ -987,6 +984,19 @@ const Nuvem = {
       this.marcar('err', 'sem acesso', u.photoURL);
       toast('Sem permissão para ler a memória desta conta');
     }
+  },
+  // mudança vinda da nuvem (outro aparelho, ou a confirmação de uma marca)
+  chegou(dados){
+        const vis = m => JSON.stringify([m.favoritos, m.vistos, m.abertos, m.presets, m.ruas, m.acoes, m.perimetro_t, m.filtros_t]);
+        const antes = vis(MEM);
+        MEM = juntar(MEM, this.ler(dados)); LS.set('memoria', MEM);
+        const prefs = aplicarPrefsDaNuvem(); atualizarSites();
+        if (!prefs && vis(MEM) === antes) return;   // só mudou o que não aparece (ex.: horário de visita a um site)
+        if (editando) return;
+        if (st.vista === 'mapa' && pinoAtivo && mapa._popup && mapa._popup.isOpen()) {   // balão aberto: redesenha quando fechar
+          redesenharDepois = true; pintarStatus(); pintarFavN(); pintarPresets(); return;
+        }
+        desenharPerimetro(); desenharAreas(); redesenhar();
   },
   serializar(m){ return {favoritos: m.favoritos, vistos: m.vistos, abertos: m.abertos || {}, presets: m.presets || {}, ruas: m.ruas || {}, visitas: m.visitas || {}, sitesFav: m.sitesFav || {}, acoes: m.acoes || {}, perimetro: JSON.stringify(m.perimetro || null), perimetro_t: m.perimetro_t || 0,
     filtros: JSON.stringify(m.filtros || null), filtros_t: m.filtros_t || 0}; },
