@@ -1458,17 +1458,35 @@ const marcarBaseGrupo = () => { st.grupoBase = selecaoAtual(); };
 function painelDoGrupo(gid){
   const ds = membros(gid).map(m => lerPreset(MEM.presets[m])).filter(Boolean); if (!ds.length) return;
   const J = v => JSON.stringify(v), O = v => J((v || []).slice().sort()), igual = f => ds.every(d => J(f(d)) === J(f(ds[0])));
+  // o que não é comum fica no valor neutro ("todos"): assim o painel não mostra um filtro que não está valendo,
+  // e qualquer escolha nele passa a valer para o grupo inteiro
+  const NEUTRO = {neg: 'ambos', detalhe: false, tipo: 'todos', banheiros: 0, vagas: 0, novo: 0, soFav: false, soOport: false, visao: 'todos',
+                  opTags: [], opModo: 'qualquer', semArea: true, cx: 'junto', cxVdo: false, cxSfi: false};
   const d = selecaoAtual();
-  for (const k of CAMPOS_PRESET) if (!['perim', 'qx', 'quartos'].includes(k) && igual(x => x[k])) d[k] = ds[0][k];
-  if (igual(x => qxDo(x))) { d.qx = qxDo(ds[0]); d.quartos = 0; }
-  for (const k of Object.keys(d.faixas)) if (igual(x => (x.faixas || {})[k])) { if (ds[0].faixas && ds[0].faixas[k]) d.faixas[k] = ds[0].faixas[k]; }
-  if (ds.every(x => O(x.fontes) === O(ds[0].fontes)) && ds[0].fontes) d.fontes = ds[0].fontes.slice();
+  for (const k of CAMPOS_PRESET) {
+    if (['perim', 'qx', 'quartos'].includes(k)) continue;
+    const v = k === 'visao' ? visaoDe : k === 'soFav' ? favDe : k === 'soOport' ? oportDe : (x => x[k]);
+    if (igual(v)) { if (v(ds[0]) !== undefined) d[k] = v(ds[0]); } else if (k in NEUTRO) d[k] = NEUTRO[k];
+  }
+  if (igual(x => qxDo(x))) d.qx = qxDo(ds[0]); else d.qx = [];
+  d.quartos = 0;
+  for (const k of Object.keys(d.faixas)) {
+    if (igual(x => (x.faixas || {})[k])) { if (ds[0].faixas && ds[0].faixas[k]) d.faixas[k] = ds[0].faixas[k]; }
+    else if (LIMITES[k] != null) d.faixas[k] = [0, LIMITES[k]];
+  }
+  d.fontes = ds.every(x => O(x.fontes) === O(ds[0].fontes)) && ds[0].fontes ? ds[0].fontes.slice() : FONTES.slice();
   if (ds.every(x => !!x.perim === !!ds[0].perim && O(x.areas) === O(ds[0].areas)) && ds[0].perim && (ds[0].areas || []).length) { d.perim = true; d.areas = ds[0].areas.slice(); }
-  st.grupoBase = null;   // o filtrar() seguinte marca o painel já ajustado como ponto de partida
+  else if (ds.some(x => !x.perim)) d.perim = false;
+  else { d.perim = true; d.areas = [...new Set(ds.flatMap(x => x.areas || []))]; }
+  st.grupoBase = JSON.parse(JSON.stringify(d));   // o painel ajustado é o ponto de partida (sem ajustes ainda)
   aplicarDados(d);
+  marcarBaseGrupo(); pintarPresets();
 }
 function filtrar(){
-  if ((st.grupo || st.juntar) && !st.grupoBase && feicoes().length) marcarBaseGrupo();   // grupo ligado antes desta versão
+  if ((st.grupo || st.juntar) && !st.grupoBase && feicoes().length) {   // grupo ligado antes desta versão
+    marcarBaseGrupo();
+    if (st.grupo && !st.juntar) { const g = st.grupo; setTimeout(() => { if (st.grupo === g) painelDoGrupo(g); }, 0); }
+  }
   const ids = idsJuntos();
   if (!ids.length) return filtrarUm();
   const vistos = new Set(), saida = [], aj = ajustesDoPainel();
