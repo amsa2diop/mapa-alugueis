@@ -1434,12 +1434,46 @@ function comPreset(d, fn){
   } finally { Object.assign(st, guarda); feicoes().forEach((f, i) => f.properties.ativo = ativo[i]); }
 }
 let cacheJuntos = {k: null, v: null};
+/* grupo ligado (ou "ver vários juntos"): o que a pessoa muda no painel depois de ligar vale por cima de todos os filtros dele.
+   st.grupoBase guarda o painel no momento em que ligou; a diferença para o painel atual são os ajustes. */
+function ajustesDoPainel(){
+  const b = st.grupoBase; if (!b) return null;
+  const a = selecaoAtual(), d = {}, J = v => JSON.stringify(v), O = v => J((v || []).slice().sort());
+  for (const k of CAMPOS_PRESET) if (k !== 'perim' && J(a[k]) !== J(b[k])) d[k] = a[k];
+  if (J(qxDo(a)) !== J(qxDo(b))) { d.qx = a.qx; d.quartos = a.quartos; }
+  const fx = {}; for (const k of Object.keys(a.faixas)) if (J(a.faixas[k]) !== J((b.faixas || {})[k])) fx[k] = a.faixas[k];
+  if (Object.keys(fx).length) d.faixas = fx;
+  if (O(a.fontes) !== O(b.fontes)) d.fontes = a.fontes;
+  // perímetro: o painel ainda sem áreas carregadas não conta como mudança
+  if (feicoes().length && (b.areas || []).length && (a.perim !== b.perim || O(a.areas) !== O(b.areas))) { d.perim = a.perim; d.areas = a.areas; }
+  return Object.keys(d).length ? d : null;
+}
+const comAjustes = (d, aj) => !d || !aj ? d : Object.assign({}, d, aj, {faixas: Object.assign({}, d.faixas, aj.faixas || {})});
+const NOMES_AJUSTE = {neg:'Alugar/comprar', detalhe:'Detalhe do aluguel', tipo:'Tipo', qx:'Quartos', banheiros:'Banheiros', vagas:'Vagas', novo:'Anunciado',
+  soFav:'Só favoritos', soOport:'Oportunidades', visao:'Mostrar', opTags:'Oportunidades', opModo:'Oportunidades', semArea:'Sem área', cx:'Caixa', cxVdo:'Caixa', cxSfi:'Caixa',
+  faixas:'Valores e área', fontes:'Fontes', areas:'Perímetro'};
+const textoAjustes = aj => [...new Set(Object.keys(aj).map(k => NOMES_AJUSTE[k]).filter(Boolean))].join(', ');
+const marcarBaseGrupo = () => { st.grupoBase = selecaoAtual(); };
+// ao ligar o grupo, o painel passa a mostrar o que todos os filtros dele têm em comum (o resto fica como estava)
+function painelDoGrupo(gid){
+  const ds = membros(gid).map(m => lerPreset(MEM.presets[m])).filter(Boolean); if (!ds.length) return;
+  const J = v => JSON.stringify(v), O = v => J((v || []).slice().sort()), igual = f => ds.every(d => J(f(d)) === J(f(ds[0])));
+  const d = selecaoAtual();
+  for (const k of CAMPOS_PRESET) if (!['perim', 'qx', 'quartos'].includes(k) && igual(x => x[k])) d[k] = ds[0][k];
+  if (igual(x => qxDo(x))) { d.qx = qxDo(ds[0]); d.quartos = 0; }
+  for (const k of Object.keys(d.faixas)) if (igual(x => (x.faixas || {})[k])) { if (ds[0].faixas && ds[0].faixas[k]) d.faixas[k] = ds[0].faixas[k]; }
+  if (ds.every(x => O(x.fontes) === O(ds[0].fontes)) && ds[0].fontes) d.fontes = ds[0].fontes.slice();
+  if (ds.every(x => !!x.perim === !!ds[0].perim && O(x.areas) === O(ds[0].areas)) && ds[0].perim && (ds[0].areas || []).length) { d.perim = true; d.areas = ds[0].areas.slice(); }
+  st.grupoBase = null;   // o filtrar() seguinte marca o painel já ajustado como ponto de partida
+  aplicarDados(d);
+}
 function filtrar(){
+  if ((st.grupo || st.juntar) && !st.grupoBase && feicoes().length) marcarBaseGrupo();   // grupo ligado antes desta versão
   const ids = idsJuntos();
   if (!ids.length) return filtrarUm();
-  const vistos = new Set(), saida = [];
+  const vistos = new Set(), saida = [], aj = ajustesDoPainel();
   for (const id of ids) {
-    const d = lerPreset(MEM.presets[id]); if (!d) continue;
+    const d = comAjustes(lerPreset(MEM.presets[id]), aj); if (!d) continue;
     if (d.neg && d.neg !== 'aluguel' && !VENDA_L) carregarVenda();   // um dos filtros é de compra: precisa da lista de venda
     for (const x of comPreset(d, filtrarUm)) if (!vistos.has(x.id)) { vistos.add(x.id); saida.push(x); }
   }
@@ -3431,16 +3465,17 @@ function pintarPresets(){
   let h = `<div class="preset-chips">${chipsHtml}${presetNovo || juntar || grupo ? '' : `<button type="button" class="salvar" data-pa="novo">+ Salvar ${L.length ? 'novo' : 'os filtros atuais'}</button>`}${L.length >= 2 && !presetNovo ? `<button type="button" class="juntar${juntar ? ' on2' : ''}" data-pa="juntar" title="Mostrar no mapa e na lista a soma de vários filtros salvos">${juntar ? '✕ Sair de ver vários' : '⧉ Ver vários juntos'}</button>` : ''}</div>`;
   const nSel = idsJuntos().length;
   if (juntar) {
-    h += `<div class="nota juntando">${sel.size ? `Mostrando a soma de ${nSel} filtro${nSel > 1 ? 's' : ''} salvo${nSel > 1 ? 's' : ''}: cada anúncio aparece se casar com qualquer um deles. Os filtros do painel ficam de lado até você sair.` : 'Toque nos filtros salvos que quer ver ao mesmo tempo. Enquanto nenhum estiver marcado, valem os filtros do painel.'}</div>`;
+    h += `<div class="nota juntando">${sel.size ? `Mostrando a soma de ${nSel} filtro${nSel > 1 ? 's' : ''} salvo${nSel > 1 ? 's' : ''}: cada anúncio aparece se casar com qualquer um deles. O que você mudar no painel daqui em diante vale por cima de todos.${ajustesDoPainel() ? ` Mudou: ${textoAjustes(ajustesDoPainel())}.` : ''}` : 'Toque nos filtros salvos que quer ver ao mesmo tempo. Enquanto nenhum estiver marcado, valem os filtros do painel.'}</div>`;
     if (nSel >= 2) h += criandoGrupo
       ? `<form class="preset-novo grupo-novo"><input value="${esc(nomeGrupoSugerido())}" maxlength="60" aria-label="Nome do grupo"><div class="botoes"><button type="button" class="botao" data-pa="grupo-cancelar">Cancelar</button><button class="botao prim">Criar grupo</button></div></form>`
       : `<div class="botoes"><button type="button" class="botao" data-pa="grupo-novo" title="Guardar esta combinação como um grupo, que liga e desliga com um toque">⧉ Agrupar estes ${nSel}</button></div>`;
   }
   else if (grupo) {
-    const g = MEM.presets[grupo];
+    const g = MEM.presets[grupo], ajG = ajustesDoPainel();
     h += `<div class="preset-card"><input value="${esc(g.nome)}" maxlength="60" aria-label="Nome do grupo" title="Toque para renomear" data-renomeia="${esc(grupo)}">
       <div class="pills">${membros(grupo).map(m => `<button type="button" class="membro" data-tira="${esc(m)}" title="Tirar este filtro do grupo">${esc(MEM.presets[m].nome)}<b>×</b></button>`).join('')}</div>
-      <div class="nota">Grupo ligado: o mapa e a lista mostram a soma destes filtros, e os filtros do painel ficam de lado. Toque de novo no grupo, ou em outro filtro salvo, para desligar. Para incluir um filtro, use “Ver vários juntos” e agrupe de novo.</div>
+      ${ajG ? `<div class="aviso-mud">Você mudou no painel: ${esc(textoAjustes(ajG))}. Isso vale por cima dos ${membros(grupo).length} filtros do grupo.</div><div class="botoes"><button type="button" class="botao" data-pa="grupo-voltar">Desfazer</button><button type="button" class="botao prim" data-pa="grupo-salvar">Salvar no grupo</button></div>`
+        : '<div class="nota">Grupo ligado: o mapa e a lista mostram a soma destes filtros. O que você mudar no painel (perímetro, banheiros, valores…) vale por cima de todos eles; depois dá para desfazer ou salvar no grupo. Toque de novo no grupo, ou em outro filtro salvo, para desligar. Para incluir um filtro, use “Ver vários juntos” e agrupe de novo.</div>'}
       <div class="pe"><button type="button" data-pa="grupo-desligar">Desligar</button><button type="button" class="perigo" data-pa="grupo-desfazer">Desagrupar</button></div></div>`;
   }
   else if (presetNovo) h += `<form class="preset-novo"><input value="${esc(nomeSugerido())}" maxlength="60" aria-label="Nome do filtro salvo">
@@ -3462,6 +3497,9 @@ function repintarFiltros(){
 }
 function aplicarPreset(id){
   const p = MEM.presets[id], d = p && lerPreset(p); if (!d) return;
+  aplicarDados(d);
+}
+function aplicarDados(d){
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; }); st.qx = qxDo(d); st.quartos = 0;
   st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer'; st.semArea = d.semArea !== false;
   st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi;
@@ -3507,17 +3545,23 @@ $('#presets').addEventListener('click', e => {
   if (gid) {   // liga ou desliga o grupo (como um filtro só)
     presetNovo = false; presetAberto = null;
     st.grupo = st.grupo === gid ? null : gid;
-    if (st.grupo) membros(gid).forEach(marcarPresetVisto);
+    if (st.grupo) { membros(gid).forEach(marcarPresetVisto); painelDoGrupo(gid); }
     guardarFiltros(); redesenhar(); return;
   }
   if (a === 'grupo-novo') { criandoGrupo = true; pintarPresets(); const i = $('#presets .grupo-novo input'); i.focus(); i.select(); return; }
   if (a === 'grupo-cancelar') { criandoGrupo = false; pintarPresets(); return; }
   if (a === 'grupo-desligar') { st.grupo = null; guardarFiltros(); redesenhar(); return; }
+  if (a === 'grupo-voltar') { if (st.grupoBase) aplicarDados(st.grupoBase); return; }
+  if (a === 'grupo-salvar') {   // grava os ajustes do painel em cada filtro do grupo
+    const aj = ajustesDoPainel(), ids = membros(st.grupo); if (!aj) return;
+    ids.forEach(m => gravarPreset(m, {d: JSON.stringify(comAjustes(lerPreset(MEM.presets[m]), aj))}));
+    marcarBaseGrupo(); guardarFiltros(); redesenhar(); toast(`Salvo nos ${ids.length} filtros do grupo`); return;
+  }
   if (a === 'grupo-desfazer') { desfazerGrupo(st.grupo); return; }
   if (a === 'juntar') {
     presetNovo = false; criandoGrupo = false; st.juntar = !st.juntar;
     st.juntos = st.juntar ? (st.grupo ? [st.grupo] : presetAberto ? [presetAberto] : []) : [];
-    if (st.juntar) { presetAberto = null; st.grupo = null; }
+    if (st.juntar) { presetAberto = null; st.grupo = null; marcarBaseGrupo(); }
     guardarFiltros(); redesenhar(); return;
   }
   if (id && st.grupo) { st.grupo = null; guardarFiltros(); }   // outro filtro salvo desliga o grupo
@@ -3590,6 +3634,7 @@ $('#presets').addEventListener('submit', e => {
     if (Object.keys(mud).length) { LS.set('memoria', MEM); Nuvem.marcacao('presets', mud); }
     gravarPreset(gid, {nome, g: idsJuntos(), o: fila.length});
     criandoGrupo = false; i.blur(); st.juntar = false; st.juntos = []; st.grupo = gid;
+    painelDoGrupo(gid);
     guardarFiltros(); redesenhar(); toast(`Grupo "${nome}" criado`); return;
   }
   const i = e.target.querySelector('input'), nome = i.value.trim() || nomeSugerido(), id = 'p' + Date.now().toString(36);
