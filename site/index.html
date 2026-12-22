@@ -585,7 +585,7 @@ dialog p{font-size:13px;color:var(--ink2)}
   <aside class="painel" id="painel">
     <div class="grupo" id="grupoBusca">
       <h3>Buscar</h3>
-      <input type="search" id="busca" placeholder="rua, bairro ou palavra · vírgula = um ou outro" autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--borda,#ccc);border-radius:8px;background:var(--fundo,#fff);color:inherit;font:inherit">
+      <input type="search" id="busca" placeholder="rua, bairro, imobiliária ou palavra · vírgula = um ou outro" autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--borda,#ccc);border-radius:8px;background:var(--fundo,#fff);color:inherit;font:inherit">
       <div class="chips" id="buscaChips" style="margin-top:6px"></div>
     </div>
     <div class="grupo" id="grupoPresets">
@@ -705,7 +705,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="perim-flut" id="perimFlut" hidden><button type="button" class="botao" data-perim="btCancelar">Cancelar</button><button type="button" class="botao prim" data-perim="btSalvar">Salvar desenho</button></div>
     <div class="vista-lista" id="vistaLista">
       <div class="cab-lista">
-        <input type="search" class="busca-vista" placeholder="buscar: rua, bairro ou palavra" autocomplete="off" aria-label="Buscar">
+        <input type="search" class="busca-vista" placeholder="buscar: rua, bairro, imobiliária ou palavra" autocomplete="off" aria-label="Buscar">
         <div class="meta num" id="contLista"></div>
         <div class="chips mostrar"><button class="tg" data-tg="novos" title="Toque para escolher: vistos ou não vistos, só favoritos, só oportunidades (dá para combinar)">◌ Vistos e não vistos</button><button class="tg" data-tg="oculto"></button></div>
         <div class="chips fNovo"><button data-v="0">Qualquer data</button><button data-v="24">24 h</button><button data-v="72">3 dias</button><button data-v="168">7 dias</button><button data-v="-720">+ de 1 mês</button><button data-v="-2160">+ de 3 meses</button><button data-v="-4320">+ de 6 meses</button><button data-v="-8760">+ de 1 ano</button></div>
@@ -727,7 +727,7 @@ dialog p{font-size:13px;color:var(--ink2)}
     <div class="vista-sites" id="vistaSites"></div>
     <div class="vista-fav" id="vistaFav">
       <div class="cab-lista">
-        <input type="search" class="busca-vista" placeholder="buscar: rua, bairro ou palavra" autocomplete="off" aria-label="Buscar">
+        <input type="search" class="busca-vista" placeholder="buscar: rua, bairro, imobiliária ou palavra" autocomplete="off" aria-label="Buscar">
         <div class="meta num" id="contFav"></div>
         <div class="chips" id="favOrdem"><button data-v="fav">Favoritado por último</button><button data-v="barato">Menor preço</button><button data-v="caro">Maior preço</button></div>
         <div class="chips" id="favNeg"><button data-v="todos">Aluguel e venda</button><button data-v="aluguel">Aluguel</button><button data-v="venda">Venda</button></div>
@@ -1245,7 +1245,7 @@ function ruaOculta(x, regras){ if (!x.endereco || !regras.length) return false; 
 
 // busca (uma só): sem acento, sem maiúsculas, sem pontuação; letra dobrada conta como uma (Mello = Melo).
 // Vírgula separa alternativas ("Hernani Melo, Conde de Bonfim" = uma OU outra); dentro de cada uma, todas as palavras
-// precisam aparecer (endereço, bairro, título, anunciante e descrição inteira). "rua", "de", "da"… não contam.
+// precisam aparecer (endereço, bairro, título, anunciante, fonte, imobiliárias das cópias e descrição inteira). "rua", "de", "da"… não contam.
 const normBusca = s => semAcento(s).replace(/[^a-z0-9]+/g, ' ').trim();
 const normB = s => normBusca(s).replace(/([a-z])\1+/g, '$1');
 const BUSCA_VAZIAS = new Set(['de','da','do','das','dos','e','r','rua','av','avenida','tv','trav','travessa','pca','al','alameda']);
@@ -1262,7 +1262,8 @@ function lerBusca(){
 function textoBusca(x){
   if (x._tb && x._tbT === !!TEXTOS) return x._tb;
   x._tbT = !!TEXTOS;
-  return x._tb = ' ' + normB([x.endereco, x.bairro, x.cidade, x.titulo, x.desc, x.anunciante].join(' ') + ' ' + ((TEXTOS && TEXTOS[x.id]) || '')) + ' ';
+  const quem = (x.tambem || []).flatMap(t => [t.quem, t.fonte]);   // imobiliária ou site de qualquer cópia do mesmo imóvel
+  return x._tb = ' ' + normB([x.endereco, x.bairro, x.cidade, x.titulo, x.desc, x.anunciante, x.fonte, x.via, ...quem].join(' ') + ' ' + ((TEXTOS && TEXTOS[x.id]) || '')) + ' ';
 }
 function casaBusca(x){
   if (!consulta.length) return true;
@@ -2719,7 +2720,10 @@ function horasAtivas(iso){
   for (; t < fim; t += 9e5) { const hr = (new Date(t).getUTCHours() + 21) % 24; if (hr >= 8) h += 0.25; }
   return h;
 }
+// fontes desligadas de propósito: aparecem em cinza, não como erro
+const FONTES_PARADAS = {Loft: 'Desligada desde 06/12/2026: o site da Loft recusa a coleta automática (erro 403) e proíbe percorrer as páginas da busca. Esse bloqueio não é contornado.'};
 function estadoFonte(f, s){
+  if (FONTES_PARADAS[f]) return {nivel:'cinza', icone:'–', quando:'desligada', dica: FONTES_PARADAS[f]};
   if (!s || !s.tentativa) return {nivel:'cinza', icone:'–', quando:'sem coleta ainda', dica:'Ainda não houve coleta desta fonte'};
   const ciclo = CICLO_H[f] || 1;
   const idade = s.sucesso ? horasAtivas(s.sucesso) : Infinity;
