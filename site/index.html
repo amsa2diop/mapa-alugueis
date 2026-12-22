@@ -964,8 +964,11 @@ const Nuvem = {
       }
       this.cancelar = this.ref.onSnapshot(s => {
         if (!s.exists || s.metadata.hasPendingWrites) return;
+        const vis = m => JSON.stringify([m.favoritos, m.vistos, m.abertos, m.presets, m.ruas, m.acoes, m.perimetro_t, m.filtros_t]);
+        const antes = vis(MEM);
         MEM = juntar(MEM, this.ler(s.data())); LS.set('memoria', MEM);
-        aplicarPrefsDaNuvem(); atualizarSites();
+        const prefs = aplicarPrefsDaNuvem(); atualizarSites();
+        if (!prefs && vis(MEM) === antes) return;   // só mudou o que não aparece (ex.: horário de visita a um site)
         if (!editando) { desenharPerimetro(); desenharAreas(); redesenhar(); }
       }, () => this.marcar('err', 'sem acesso', u.photoURL));
       LS.set('memoria', MEM);
@@ -2407,9 +2410,29 @@ camadaPerim.on('contextmenu', e => { if (editando && !foraDaEdicao(e.layer) && c
 /* ================= lista ================= */
 let listaAtual = [], mostrados = 0;
 const PASSO = 48;
-function desenharLista(){
-  listaAtual = ordenar(visiveis.filter(x => st.endereco === 'todos' || (st.endereco === 'sem' ? x.lat == null : x.lat != null)));
-  listaAtual = listaAtual.filter(x => !x.fora).concat(listaAtual.filter(x => x.fora));   // fora do ar depois dos que estão no ar
+// cartão já na tela: troca só a parte de texto e as marcas (visto, favorito, encaminhamento); as fotos e a posição ficam
+function atualizarCards(grade, htmlDe){
+  for (const el of grade.querySelectorAll('article.card[data-cid]')) {
+    const h = htmlDe(el.dataset.cid); if (!h) continue;
+    const t = document.createElement('template'); t.innerHTML = h.trim();
+    const novo = t.content.firstElementChild; if (!novo) continue;
+    if (el.className !== novo.className) el.className = novo.className;
+    const a = el.querySelector(':scope > .info'), b = novo.querySelector(':scope > .info');
+    if (a && b && a.innerHTML !== b.innerHTML) a.replaceWith(b);
+  }
+}
+let chaveLista = '';
+function desenharLista(forcar){
+  let nova = ordenar(visiveis.filter(x => st.endereco === 'todos' || (st.endereco === 'sem' ? x.lat == null : x.lat != null)));
+  nova = nova.filter(x => !x.fora).concat(nova.filter(x => x.fora));   // fora do ar depois dos que estão no ar
+  const k = [st.ordem, st.visao, st.colunas, nova.map(x => x.id).join()].join('|');
+  if (!forcar && k === chaveLista && $('#grade .card')) {   // os mesmos anúncios: a nuvem só confirmou uma marca
+    const por = new Map(listaAtual.map(x => [x.id, x]));
+    nova.forEach(x => por.set(x.id, x));
+    atualizarCards($('#grade'), id => por.has(id) && !por.get(id).sumido ? card(por.get(id)) : '');
+    return;
+  }
+  chaveLista = k; listaAtual = nova;
   const iu = listaAtual.findIndex(ehUltimo);
   if (iu > 0 && !['enc', 'con'].includes(st.visao)) listaAtual.unshift(listaAtual.splice(iu, 1)[0]);   // o último visto vem primeiro
   if (st.visao === 'enc' || st.visao === 'con') listaAtual.sort((p, q) => acaoDe(q).t - acaoDe(p).t);   // o encaminhamento mais recente primeiro
@@ -2421,7 +2444,7 @@ function desenharLista(){
   $('#contLista').textContent = `${listaAtual.length.toLocaleString('pt-BR')} anúncios`;
   $('#endSemN').textContent = nSem ? ` (${nSem})` : '';
   $('#fEndereco').style.display = nSem ? '' : 'none';
-  if (!nSem && st.endereco !== 'todos') { st.endereco = 'todos'; return desenharLista(); }
+  if (!nSem && st.endereco !== 'todos') { st.endereco = 'todos'; return desenharLista(true); }
   if (!listaAtual.length) { $('#grade').innerHTML = `<div class="vazio">Nenhum anúncio com esses filtros.</div>`; return; }
   maisLista();
 }
@@ -2457,6 +2480,7 @@ function listaFav(){
 }
 function pintarFavN(){ const n = DADOS.anuncios.filter(fav).length + (FORA_L || []).filter(fav).length; $('#favN').textContent = n ? String(n) : ''; }
 st.favOrdem ||= 'fav'; st.favNeg ||= 'todos';
+let chaveFav = '';
 function desenharFav(){
   const {L, sumidos} = listaFav();
   const neg = x => x.neg || 'aluguel', ok = n => st.favNeg === 'todos' || n === st.favNeg;
@@ -2470,9 +2494,17 @@ function desenharFav(){
   document.querySelectorAll('#favOrdem button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favOrdem));
   document.querySelectorAll('#favNeg button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favNeg));
   $('#gradeFav').dataset.col = st.colunas || 3;
-  $('#gradeFav').innerHTML = itens.length ? itens.map(i => i.x
+  const htmlFav = i => i.x
     ? card(i.x).replace('<div class="info">', `<div class="info"><div class="quandofav">★ favoritado ${i.t ? quando(new Date(i.t).toISOString()) : ''}</div>`)
-    : cardFavSumido(i.o)).join('') : consulta.length && total ? '<div class="vazio">Nenhum favorito casa com a busca.</div>' : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
+    : cardFavSumido(i.o);
+  const k = [st.favOrdem, st.favNeg, st.colunas, itens.map(i => i.x ? i.x.id : i.o.id).join()].join('|');
+  if (k === chaveFav && itens.length && $('#gradeFav .card')) {   // os mesmos favoritos: só atualiza os cartões
+    const por = new Map(itens.map(i => [i.x ? i.x.id : i.o.id, i]));
+    atualizarCards($('#gradeFav'), id => por.has(id) ? htmlFav(por.get(id)) : '');
+  } else {
+    chaveFav = k;
+    $('#gradeFav').innerHTML = itens.length ? itens.map(htmlFav).join('') : consulta.length && total ? '<div class="vazio">Nenhum favorito casa com a busca.</div>' : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
+  }
   pintarFavN();
 }
 function cardFavSumido(o){
