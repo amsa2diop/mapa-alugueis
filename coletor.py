@@ -3685,6 +3685,7 @@ def enviar_alertas(alugueis, vendas):
     est = carregar(ALERTAS, {}); enviado = est.setdefault("enviado", {})
     agora_ms = int(agora().timestamp() * 1000)
     linhas, novos_ids, icone = [], set(), set()
+    novos_de = {}   # filtro salvo -> ids novos desde o último aviso (para somar os grupos)
     mercado = None
     for pid_, p in presets.items():
         try: d = json.loads(p.get("d") or "{}")
@@ -3709,7 +3710,18 @@ def enviar_alertas(alugueis, vendas):
         icone |= {v["id"] for v in desde_visto}
         novos = [v for v in desde_visto if _tnovo(v) > ultimo]
         if novos:
-            linhas.append(f"{p.get('nome') or 'Filtro'}: {len(novos)} novo{'s' if len(novos) > 1 else ''}"); novos_ids |= {v["id"] for v in novos}
+            novos_de[pid_] = {v["id"] for v in novos}; novos_ids |= novos_de[pid_]
+    # grupos (página: "Agrupar"): uma linha com a soma, sem repetir anúncio; o filtro que está num grupo não aparece sozinho
+    no_grupo = set()
+    for g in (a.get("grupos") or {}).values():
+        membros = [m for m in g.get("g") or [] if m in presets]
+        no_grupo |= set(membros)
+        ids = set().union(*[novos_de.get(m, set()) for m in membros]) if membros else set()
+        if ids:
+            linhas.append(f"{g.get('nome') or 'Grupo'}: {len(ids)} novo{'s' if len(ids) > 1 else ''}")
+    for pid_, ids in novos_de.items():
+        if pid_ not in no_grupo:
+            linhas.append(f"{presets[pid_].get('nome') or 'Filtro'}: {len(ids)} novo{'s' if len(ids) > 1 else ''}")
     for k in list(enviado):
         if k not in presets: del enviado[k]
     salvar(ALERTAS, est)

@@ -135,6 +135,12 @@ input[type=range]{width:100%;accent-color:var(--acc);margin:0}
 .preset-chips .juntar{border-style:dashed;color:var(--ink3)}
 .preset-chips .juntar.on2{border-style:solid;color:var(--ink);background:var(--bg2)}
 .presets .juntando{font-size:12px;line-height:1.4;color:var(--ink2)}
+.preset-chips [data-ord]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.preset-chips button.grupo{font-weight:600;border-width:1.5px}
+.preset-chips button.arrastando{opacity:.55;outline:2px dashed var(--acc);outline-offset:2px}
+body.arrastando-chip,body.arrastando-chip *{cursor:grabbing!important}
+.preset-card .pills .membro b{margin-left:6px;color:var(--ink3);font-weight:700}
+.preset-card .pills .membro:hover b{color:#c92a2a}
 .preset-novo,.preset-card{border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg2)}
 .preset-novo .botoes .botao{background:var(--bg)}
 .preset-novo .botoes .botao.prim{background:var(--acc)}
@@ -1405,7 +1411,11 @@ function filtrarUm(){
 /* ver vários filtros salvos ao mesmo tempo (ex.: Tijuca aluguel 1 quarto + Niterói compra 2 quartos): cada anúncio aparece se casar
    com qualquer um dos escolhidos; o painel de filtros fica de lado enquanto o modo estiver ligado */
 const CHAVES_ST = ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'];
-const idsJuntos = () => st.juntar ? (st.juntos || []).filter(id => MEM.presets[id] && !MEM.presets[id].x && MEM.presets[id].d) : [];
+// grupo: entrada de MEM.presets com g = [ids dos filtros salvos], sem d; funciona como um filtro só (a soma dos membros)
+const presetOk = id => !!(MEM.presets[id] && !MEM.presets[id].x && MEM.presets[id].d);
+const grupoOk = id => !!(MEM.presets[id] && !MEM.presets[id].x && Array.isArray(MEM.presets[id].g) && MEM.presets[id].g.some(presetOk));
+const membros = id => grupoOk(id) ? MEM.presets[id].g.filter(presetOk) : presetOk(id) ? [id] : [];
+const idsJuntos = () => [...new Set(st.juntar ? (st.juntos || []).flatMap(membros) : st.grupo ? membros(st.grupo) : [])];
 function comPreset(d, fn){
   const guarda = {}; CHAVES_ST.forEach(c => guarda[c] = st[c]);
   const ativo = feicoes().map(f => f.properties.ativo);
@@ -3188,7 +3198,10 @@ $('#ruaNova').addEventListener('submit', e => {
 const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'];
 const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
 let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
-const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort((a, b) => a.id < b.id ? -1 : 1);
+// ordem: p.o (arrastar); sem ordem ainda, pela data de criação, no fim
+const ordemPreset = (a, b) => a.o != null && b.o != null ? a.o - b.o : a.o != null ? -1 : b.o != null ? 1 : a.id < b.id ? -1 : 1;
+const listaPresets = () => Object.values(MEM.presets).filter(p => !p.x && p.d).sort(ordemPreset);
+const listaItens = () => Object.values(MEM.presets).filter(p => p.d ? !p.x : grupoOk(p.id)).sort(ordemPreset);   // filtros e grupos
 const lerPreset = p => { try { return JSON.parse(p.d); } catch { return null; } };
 function selecaoAtual(){
   const d = {}; CAMPOS_PRESET.forEach(k => d[k] = st[k]);
@@ -3341,7 +3354,9 @@ async function publicarAlertas(mud){
     if (!subs.length && !mud) return;   // nenhum aparelho recebe alerta: nada a publicar
     const presets = {};
     listaPresets().forEach(p => presets[p.id] = {nome: p.nome, d: p.d, visto: MEM.visitas['preset__' + p.id] || 0});
-    await Nuvem.refPub.set({alertas: JSON.stringify({subs, presets, ruas: regrasRua(), t: Date.now()})}, {merge: true});
+    const grupos = {};   // o aviso soma os filtros de cada grupo numa linha só
+    listaItens().filter(p => p.g).forEach(p => grupos[p.id] = {nome: p.nome, g: membros(p.id)});
+    await Nuvem.refPub.set({alertas: JSON.stringify({subs, presets, grupos, ruas: regrasRua(), t: Date.now()})}, {merge: true});
   } catch (e) { console.warn('alertas', e); }
 }
 let tAlertas = null;
@@ -3351,8 +3366,11 @@ function marcarPresetVisto(id){
   MEM.visitas[kv] = t; LS.set('memoria', MEM); Nuvem.marcacao('visitas', {[kv]: t});
   publicarAlertasDepois();
 }
+let criandoGrupo = false;
+const nomeGrupoSugerido = () => idsJuntos().map(id => MEM.presets[id].nome).join(' + ').slice(0, 60);
 function pintarPresets(){
   const box = $('#presets');
+  if (arrasto && arrasto.ativo) { repintarDepois = true; return; }   // não refaz os botões no meio do arrasto
   if (box.contains(document.activeElement) && document.activeElement.matches('input')) return;   // não apaga o que está sendo digitado
   const L = listaPresets(), atual = selecaoAtual(), sig = assinatura(atual);
   // o preset aberto fica guardado mesmo antes de os dados da conta chegarem
@@ -3360,20 +3378,40 @@ function pintarPresets(){
   LS.set('preset_aberto', presetAberto);
   let mudou = false;
   const NOV = novosPresets();
-  const juntar = !!st.juntar && L.length > 0, sel = new Set(idsJuntos());
-  const chipsHtml = L.map(p => {
-    const d = lerPreset(p), igual = !!d && assinatura(d) === sig, aberto = !juntar && p.id === abertoOk, n = (NOV[p.id] || []).length;
+  const juntar = !!st.juntar && L.length > 0, sel = new Set(juntar ? (st.juntos || []).filter(id => presetOk(id) || grupoOk(id)) : []);
+  if (st.grupo && !grupoOk(st.grupo)) st.grupo = null;
+  const grupo = !juntar && st.grupo, IT = listaItens();
+  const novosDe = id => [...new Set(membros(id).flatMap(m => NOV[m] || []))].length;
+  const chipsHtml = IT.map(p => {
+    if (p.g) {
+      const n = novosDe(p.id), on = juntar ? sel.has(p.id) : grupo === p.id, nm = membros(p.id).length;
+      return `<button type="button" class="grupo${on ? ' on' : ''}" data-grupo="${esc(p.id)}" data-ord="${esc(p.id)}" aria-pressed="${on}" title="Grupo de ${nm} filtros salvos${n ? ` · ${n} anúncio${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''}` : ''}">${juntar ? (on ? '☑ ' : '☐ ') : ''}⧉ ${esc(p.nome)}${n ? `<b class="novos">${n} novo${n > 1 ? 's' : ''}</b>` : ''}</button>`;
+    }
+    const d = lerPreset(p), igual = !grupo && !!d && assinatura(d) === sig, aberto = !juntar && !grupo && p.id === abertoOk, n = (NOV[p.id] || []).length;
     if (aberto) mudou = !igual;
-    if (juntar) return `<button type="button" data-preset="${esc(p.id)}" class="${sel.has(p.id) ? 'on' : ''}" aria-pressed="${sel.has(p.id)}"${n ? ` title="${n} anúncio${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''} desde a última vez que você abriu este filtro"` : ''}>${sel.has(p.id) ? '☑' : '☐'} ${esc(p.nome)}${n ? `<b class="novos">${n} novo${n > 1 ? 's' : ''}</b>` : ''}</button>`;
-    return `<button type="button" data-preset="${esc(p.id)}" class="${aberto || (igual && !abertoOk) ? 'on' : ''} ${aberto && !igual ? 'mudou' : ''}" aria-expanded="${aberto}"${n ? ` title="${n} anúncio${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''} desde a última vez que você abriu este filtro"` : ''}>${esc(p.nome)}${n ? `<b class="novos">${n} novo${n > 1 ? 's' : ''}</b>` : ''}</button>`;
+    if (juntar) return `<button type="button" data-preset="${esc(p.id)}" data-ord="${esc(p.id)}" class="${sel.has(p.id) ? 'on' : ''}" aria-pressed="${sel.has(p.id)}"${n ? ` title="${n} anúncio${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''} desde a última vez que você abriu este filtro"` : ''}>${sel.has(p.id) ? '☑' : '☐'} ${esc(p.nome)}${n ? `<b class="novos">${n} novo${n > 1 ? 's' : ''}</b>` : ''}</button>`;
+    return `<button type="button" data-preset="${esc(p.id)}" data-ord="${esc(p.id)}" class="${aberto || (igual && !abertoOk) ? 'on' : ''} ${aberto && !igual ? 'mudou' : ''}" aria-expanded="${aberto}"${n ? ` title="${n} anúncio${n > 1 ? 's' : ''} novo${n > 1 ? 's' : ''} desde a última vez que você abriu este filtro"` : ''}>${esc(p.nome)}${n ? `<b class="novos">${n} novo${n > 1 ? 's' : ''}</b>` : ''}</button>`;
   }).join('');
-  let h = `<div class="preset-chips">${chipsHtml}${presetNovo || juntar ? '' : `<button type="button" class="salvar" data-pa="novo">+ Salvar ${L.length ? 'novo' : 'os filtros atuais'}</button>`}${L.length >= 2 && !presetNovo ? `<button type="button" class="juntar${juntar ? ' on2' : ''}" data-pa="juntar" title="Mostrar no mapa e na lista a soma de vários filtros salvos">${juntar ? '✕ Sair de ver vários' : '⧉ Ver vários juntos'}</button>` : ''}</div>`;
-  if (juntar) h += `<div class="nota juntando">${sel.size ? `Mostrando a soma de ${sel.size} filtro${sel.size > 1 ? 's' : ''} salvo${sel.size > 1 ? 's' : ''}: cada anúncio aparece se casar com qualquer um deles. Os filtros do painel ficam de lado até você sair.` : 'Toque nos filtros salvos que quer ver ao mesmo tempo. Enquanto nenhum estiver marcado, valem os filtros do painel.'}</div>`;
+  let h = `<div class="preset-chips">${chipsHtml}${presetNovo || juntar || grupo ? '' : `<button type="button" class="salvar" data-pa="novo">+ Salvar ${L.length ? 'novo' : 'os filtros atuais'}</button>`}${L.length >= 2 && !presetNovo ? `<button type="button" class="juntar${juntar ? ' on2' : ''}" data-pa="juntar" title="Mostrar no mapa e na lista a soma de vários filtros salvos">${juntar ? '✕ Sair de ver vários' : '⧉ Ver vários juntos'}</button>` : ''}</div>`;
+  const nSel = idsJuntos().length;
+  if (juntar) {
+    h += `<div class="nota juntando">${sel.size ? `Mostrando a soma de ${nSel} filtro${nSel > 1 ? 's' : ''} salvo${nSel > 1 ? 's' : ''}: cada anúncio aparece se casar com qualquer um deles. Os filtros do painel ficam de lado até você sair.` : 'Toque nos filtros salvos que quer ver ao mesmo tempo. Enquanto nenhum estiver marcado, valem os filtros do painel.'}</div>`;
+    if (nSel >= 2) h += criandoGrupo
+      ? `<form class="preset-novo grupo-novo"><input value="${esc(nomeGrupoSugerido())}" maxlength="60" aria-label="Nome do grupo"><div class="botoes"><button type="button" class="botao" data-pa="grupo-cancelar">Cancelar</button><button class="botao prim">Criar grupo</button></div></form>`
+      : `<div class="botoes"><button type="button" class="botao" data-pa="grupo-novo" title="Guardar esta combinação como um grupo, que liga e desliga com um toque">⧉ Agrupar estes ${nSel}</button></div>`;
+  }
+  else if (grupo) {
+    const g = MEM.presets[grupo];
+    h += `<div class="preset-card"><input value="${esc(g.nome)}" maxlength="60" aria-label="Nome do grupo" title="Toque para renomear" data-renomeia="${esc(grupo)}">
+      <div class="pills">${membros(grupo).map(m => `<button type="button" class="membro" data-tira="${esc(m)}" title="Tirar este filtro do grupo">${esc(MEM.presets[m].nome)}<b>×</b></button>`).join('')}</div>
+      <div class="nota">Grupo ligado: o mapa e a lista mostram a soma destes filtros, e os filtros do painel ficam de lado. Toque de novo no grupo, ou em outro filtro salvo, para desligar. Para incluir um filtro, use “Ver vários juntos” e agrupe de novo.</div>
+      <div class="pe"><button type="button" data-pa="grupo-desligar">Desligar</button><button type="button" class="perigo" data-pa="grupo-desfazer">Desagrupar</button></div></div>`;
+  }
   else if (presetNovo) h += `<form class="preset-novo"><input value="${esc(nomeSugerido())}" maxlength="60" aria-label="Nome do filtro salvo">
     <div class="botoes"><button type="button" class="botao" data-pa="cancelar">Cancelar</button><button class="botao prim">Salvar</button></div></form>`;
   else if (abertoOk) {
     const p = MEM.presets[abertoOk];
-    h += `<div class="preset-card"><input value="${esc(p.nome)}" maxlength="60" aria-label="Nome do filtro salvo" title="Toque para renomear">
+    h += `<div class="preset-card"><input value="${esc(p.nome)}" maxlength="60" aria-label="Nome do filtro salvo" title="Toque para renomear" data-renomeia="${esc(abertoOk)}">
       <div class="pills">${resumo(atual).map(i => `<button type="button" data-ir="${esc(i.alvo)}">${esc(i.txt)}</button>`).join('')}</div>
       ${mudou ? `<div class="aviso-mud">Você mudou os filtros.</div><div class="botoes"><button type="button" class="botao" data-pa="voltar">Desfazer</button><button type="button" class="botao prim" data-pa="atualizar">Salvar neste</button></div>`
               : '<div class="nota">Toque num item para ir até o filtro; mude e salve aqui.</div>'}
@@ -3412,23 +3450,41 @@ function irAoFiltro(alvo){
   g.classList.remove('pisca'); void g.offsetWidth; g.classList.add('pisca');
 }
 $('#presets').addEventListener('click', e => {
+  if (engolirClique) { engolirClique = false; e.preventDefault(); return; }   // fim de um arrasto
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.ir) { irAoFiltro(b.dataset.ir); return; }
-  const a = b.dataset.pa, id = b.dataset.preset;
-  if (!a && !id) return;   // botão "Salvar" do formulário
+  const a = b.dataset.pa, id = b.dataset.preset, gid = b.dataset.grupo;
+  if (b.dataset.tira) {   // tira um filtro do grupo; com menos de 2, o grupo se desfaz
+    const g = MEM.presets[st.grupo], resto = membros(st.grupo).filter(m => m !== b.dataset.tira);
+    if (resto.length < 2) { desfazerGrupo(st.grupo); return; }
+    gravarPreset(g.id, {g: resto}); redesenhar(); return;
+  }
+  if (!a && !id && !gid) return;   // botão "Salvar" do formulário
   if (editando) { toast('Salve ou cancele a edição do desenho primeiro'); return; }
   if (document.activeElement && document.activeElement.matches('#presets input')) document.activeElement.blur();
-  if (id && st.juntar) {   // modo "ver vários juntos": marca e desmarca filtros, sem aplicar nenhum no painel
-    const j = st.juntos || [], tira = j.includes(id);
-    st.juntos = tira ? j.filter(k => k !== id) : j.concat(id);
-    if (!tira) marcarPresetVisto(id);
+  if ((id || gid) && st.juntar) {   // modo "ver vários juntos": marca e desmarca filtros e grupos, sem aplicar nenhum no painel
+    const k = id || gid, j = st.juntos || [], tira = j.includes(k);
+    st.juntos = tira ? j.filter(x => x !== k) : j.concat(k);
+    if (!tira) membros(k).forEach(marcarPresetVisto);
     guardarFiltros(); redesenhar(); return;
   }
+  if (gid) {   // liga ou desliga o grupo (como um filtro só)
+    presetNovo = false; presetAberto = null;
+    st.grupo = st.grupo === gid ? null : gid;
+    if (st.grupo) membros(gid).forEach(marcarPresetVisto);
+    guardarFiltros(); redesenhar(); return;
+  }
+  if (a === 'grupo-novo') { criandoGrupo = true; pintarPresets(); const i = $('#presets .grupo-novo input'); i.focus(); i.select(); return; }
+  if (a === 'grupo-cancelar') { criandoGrupo = false; pintarPresets(); return; }
+  if (a === 'grupo-desligar') { st.grupo = null; guardarFiltros(); redesenhar(); return; }
+  if (a === 'grupo-desfazer') { desfazerGrupo(st.grupo); return; }
   if (a === 'juntar') {
-    presetNovo = false; st.juntar = !st.juntar; st.juntos = st.juntar && presetAberto ? [presetAberto] : [];
-    if (st.juntar) presetAberto = null;
+    presetNovo = false; criandoGrupo = false; st.juntar = !st.juntar;
+    st.juntos = st.juntar ? (st.grupo ? [st.grupo] : presetAberto ? [presetAberto] : []) : [];
+    if (st.juntar) { presetAberto = null; st.grupo = null; }
     guardarFiltros(); redesenhar(); return;
   }
+  if (id && st.grupo) { st.grupo = null; guardarFiltros(); }   // outro filtro salvo desliga o grupo
   if (id) { presetNovo = false; marcarPresetVisto(id); if (presetAberto === id) presetAberto = null; else { presetAberto = id; aplicarPreset(id); } }
   else if (a === 'novo') { presetNovo = true; presetAberto = null; pintarPresets(); const i = $('#presets input'); i.focus(); i.select(); return; }
   else if (a === 'cancelar') presetNovo = false;
@@ -3441,8 +3497,65 @@ $('#presets').addEventListener('click', e => {
   }
   pintarPresets();
 });
+/* arrastar para mudar a ordem dos filtros salvos e grupos: no computador, clique e arraste; no celular, segure um instante e arraste */
+let arrasto = null, engolirClique = false, repintarDepois = false;
+function comecarArrasto(){
+  if (!arrasto) return;
+  arrasto.ativo = true; arrasto.c.classList.add('arrastando'); document.body.classList.add('arrastando-chip');
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+$('#presets').addEventListener('pointerdown', e => {
+  const c = e.target.closest('[data-ord]'); if (!c || e.button > 0 || editando) return;
+  arrasto = {c, x: e.clientX, y: e.clientY, id: e.pointerId, ativo: false, toque: e.pointerType !== 'mouse'};
+  if (arrasto.toque) arrasto.timer = setTimeout(comecarArrasto, 400);
+});
+$('#presets').addEventListener('contextmenu', e => { if (e.target.closest('[data-ord]')) e.preventDefault(); });
+addEventListener('pointermove', e => {
+  if (!arrasto || e.pointerId !== arrasto.id) return;
+  if (!arrasto.ativo) {
+    if (Math.hypot(e.clientX - arrasto.x, e.clientY - arrasto.y) < 8) return;
+    if (arrasto.toque) { clearTimeout(arrasto.timer); arrasto = null; return; }   // no celular, mexer antes de segurar é rolar a tela
+    comecarArrasto();
+  }
+  const el = document.elementFromPoint(e.clientX, e.clientY), outro = el && el.closest('#presets [data-ord]');
+  if (!outro || outro === arrasto.c) return;
+  const r = outro.getBoundingClientRect(), depois = e.clientX > r.left + r.width / 2;
+  outro.parentNode.insertBefore(arrasto.c, depois ? outro.nextSibling : outro);
+});
+addEventListener('touchmove', e => { if (arrasto && arrasto.ativo) e.preventDefault(); }, {passive: false});
+function soltarArrasto(e){
+  if (!arrasto || (e && e.pointerId !== arrasto.id)) return;
+  clearTimeout(arrasto.timer);
+  if (arrasto.ativo) {
+    arrasto.c.classList.remove('arrastando'); document.body.classList.remove('arrastando-chip');
+    engolirClique = true; setTimeout(() => { engolirClique = false; }, 500);
+    const t = Date.now(), mud = {};
+    [...$('#presets').querySelectorAll('[data-ord]')].forEach((b, i) => {
+      const p = MEM.presets[b.dataset.ord]; if (p && p.o !== i) { p.o = i; p.t = t; mud[p.id] = p; }
+    });
+    if (Object.keys(mud).length) { LS.set('memoria', MEM); Nuvem.marcacao('presets', mud); }
+  }
+  arrasto = null;
+  if (repintarDepois) { repintarDepois = false; pintarPresets(); }
+}
+addEventListener('pointerup', soltarArrasto); addEventListener('pointercancel', soltarArrasto);
+function desfazerGrupo(gid){
+  const g = MEM.presets[gid]; if (!g) return;
+  if (st.grupo === gid) st.grupo = null;
+  gravarPreset(gid, {x:true}); guardarFiltros(); redesenhar();
+  toast(`Grupo "${g.nome}" desfeito (os filtros continuam salvos)`, 'Desfazer', () => { gravarPreset(gid, {x:false}); st.grupo = gid; guardarFiltros(); redesenhar(); });
+}
 $('#presets').addEventListener('submit', e => {
   e.preventDefault();
+  if (e.target.matches('.grupo-novo')) {   // cria o grupo com o que está marcado e já liga
+    const i = e.target.querySelector('input'), nome = i.value.trim() || nomeGrupoSugerido(), gid = 'g' + Date.now().toString(36);
+    const fila = listaItens(), t = Date.now(), mud = {};   // fixa a ordem atual e põe o grupo no fim
+    fila.forEach((p, n) => { if (p.o !== n) { p.o = n; p.t = t; mud[p.id] = p; } });
+    if (Object.keys(mud).length) { LS.set('memoria', MEM); Nuvem.marcacao('presets', mud); }
+    gravarPreset(gid, {nome, g: idsJuntos(), o: fila.length});
+    criandoGrupo = false; i.blur(); st.juntar = false; st.juntos = []; st.grupo = gid;
+    guardarFiltros(); redesenhar(); toast(`Grupo "${nome}" criado`); return;
+  }
   const i = e.target.querySelector('input'), nome = i.value.trim() || nomeSugerido(), id = 'p' + Date.now().toString(36);
   gravarPreset(id, {nome, d: JSON.stringify(selecaoAtual())});
   presetNovo = false; i.blur(); pintarPresets(); toast('Filtro salvo');
@@ -3452,9 +3565,10 @@ $('#presets').addEventListener('keydown', e => {
   e.preventDefault(); e.target.blur();
 });
 $('#presets').addEventListener('change', e => {
-  if (!e.target.matches('.preset-card input') || !presetAberto) return;
+  const k = e.target.dataset.renomeia;
+  if (!e.target.matches('.preset-card input') || !k || !MEM.presets[k]) return;
   const nome = e.target.value.trim();
-  if (nome) gravarPreset(presetAberto, {nome});
+  if (nome) gravarPreset(k, {nome});
   setTimeout(pintarPresets, 150);
 });
 
