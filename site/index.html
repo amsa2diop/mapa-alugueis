@@ -2003,7 +2003,36 @@ const TOQUE = matchMedia('(pointer: coarse)').matches;
 // no computador o popup é largo: foto grande e informações em duas colunas
 const POP_L = !TOQUE && innerWidth > 900 ? 540 : 280;
 document.documentElement.classList.toggle('pop-largo', POP_L > 280);
-const mapa = L.map('mapa', {zoomControl:false, maxZoom:20, zoomSnap:0.25, doubleClickZoom: !TOQUE}).setView([-22.935, -43.17], 13);
+const mapa = L.map('mapa', {zoomControl:false, maxZoom:20, zoomSnap:0.25, doubleClickZoom: !TOQUE, scrollWheelZoom: false}).setView([-22.935, -43.17], 13);
+/* trackpad do computador: dois dedos arrastam o mapa para qualquer lado; pinça dá zoom no ponto do cursor.
+   A roda do mouse continua dando zoom (vem em saltos grandes e inteiros, sem movimento lateral). */
+(() => {
+  const el = mapa.getContainer();
+  let zAlvo = null, zTimer = null, zPonto = null;
+  const zoomPara = (dz, ev) => {
+    zAlvo = Math.max(mapa.getMinZoom(), Math.min(mapa.getMaxZoom(), (zAlvo ?? mapa.getZoom()) + dz));
+    zPonto = mapa.mouseEventToContainerPoint(ev);
+    if (!zTimer) zTimer = requestAnimationFrame(() => {
+      zTimer = null;
+      mapa.setZoomAround(zPonto, zAlvo, {animate: false});
+      zAlvo = null;
+    });
+  };
+  const ehMouse = e => e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+  el.addEventListener('wheel', e => {
+    if (e.target.closest('.leaflet-popup, .leaflet-control')) return;   // rolar dentro do balão continua rolando o balão
+    e.preventDefault();
+    if (e.ctrlKey) return zoomPara(-e.deltaY / 100, e);                 // pinça no trackpad (ou Ctrl + roda)
+    if (ehMouse(e)) return zoomPara(-Math.sign(e.deltaY) * 0.5, e);     // roda do mouse
+    const f = e.deltaMode === 1 ? 16 : 1;
+    mapa.panBy([e.deltaX * f, e.deltaY * f], {animate: false});         // dois dedos: arrasta
+  }, {passive: false});
+  // Safari no Mac manda a pinça como "gesture"
+  let g0 = null;
+  el.addEventListener('gesturestart', e => { e.preventDefault(); g0 = mapa.getZoom(); });
+  el.addEventListener('gesturechange', e => { e.preventDefault(); if (g0 != null) mapa.setZoomAround(mapa.mouseEventToContainerPoint(e), g0 + Math.log2(e.scale), {animate: false}); });
+  el.addEventListener('gestureend', e => { e.preventDefault(); g0 = null; });
+})();
 L.control.zoom({position:'bottomright'}).addTo(mapa);
 // botão acima do + e −: cada toque vai para o próximo lugar: onde estou → 1ª área ligada → 2ª … → onde estou
 (function botaoLocal(){
