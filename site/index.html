@@ -2541,7 +2541,12 @@ function listaFav(){
   if (Object.keys(faltam).length) { LS.set('memoria', MEM); Nuvem.marcacao('favoritos', faltam); }
   return {L, sumidos};
 }
-function pintarFavN(){ const n = DADOS.anuncios.filter(fav).length + (FORA_L || []).filter(fav).length; $('#favN').textContent = n ? String(n) : ''; }
+let cacheFavN = {k: null, n: 0};
+function pintarFavN(){
+  const k = [DADOS.anuncios.length, (FORA_L || []).length, !!VENDA_L, JSON.stringify(MEM.favoritos).length].join('|');
+  if (cacheFavN.k !== k) { const {L, sumidos} = listaFav(); cacheFavN = {k, n: L.length + sumidos.length}; }
+  $('#favN').textContent = cacheFavN.n ? String(cacheFavN.n) : '';
+}
 st.favOrdem ||= 'fav'; st.favNeg ||= 'todos';
 let chaveFav = '';
 function desenharFav(){
@@ -2553,7 +2558,8 @@ function desenharFav(){
     .concat(sumidos.filter(o => ok(o.sumido.neg) && casaSumido(o)).map(o => ({o, t: o.t, v: o.sumido.p || 0})));
   itens.sort(st.favOrdem === 'barato' ? (a, b) => a.v - b.v : st.favOrdem === 'caro' ? (a, b) => b.v - a.v : (a, b) => b.t - a.t);
   const nS = itens.filter(i => i.o || (i.x && i.x.fora)).length;
-  $('#contFav').textContent = (consulta.length ? `${itens.length.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} favoritos na busca` : `${itens.length.toLocaleString('pt-BR')} favoritos`) + (nS ? ` · ${nS} ${nS > 1 ? 'saíram' : 'saiu'} do ar` : '') + (st.favNeg !== 'aluguel' && !VENDA_L ? ' · carregando a venda…' : '');
+  $('#contFav').innerHTML = esc((consulta.length ? `${itens.length.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} favoritos com a busca “${(st.busca || '').trim()}”` : `${itens.length.toLocaleString('pt-BR')} favoritos`) + (nS ? ` · ${nS} ${nS > 1 ? 'saíram' : 'saiu'} do ar` : '') + (st.favNeg !== 'aluguel' && !VENDA_L ? ' · carregando a venda…' : ''))
+    + (consulta.length ? ' <button type="button" class="linkzinho" id="favLimpa">limpar a busca</button>' : '');
   document.querySelectorAll('#favOrdem button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favOrdem));
   document.querySelectorAll('#favNeg button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favNeg));
   $('#gradeFav').dataset.col = st.colunas || 3;
@@ -2579,6 +2585,7 @@ function cardFavSumido(o){
     <div class="meta">Saiu do ar (a coleta não encontra mais o anúncio). <a href="${esc(s.u)}" target="_blank" rel="noopener">Tentar abrir ↗</a>
     · <button class="linkzinho" data-desfav="${esc(o.id)}">tirar dos favoritos</button></div></div></article>`;
 }
+$('#contFav').addEventListener('click', e => { if (!e.target.closest('#favLimpa')) return; st.busca = ''; lerBusca(); pintarBusca(); redesenhar(); });
 $('#favOrdem').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favOrdem = b.dataset.v; guardarFiltros(); desenharFav(); });
 $('#favNeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favNeg = b.dataset.v; guardarFiltros(); if (st.favNeg !== 'aluguel') carregarVenda(); desenharFav(); });
 $('#gradeFav').addEventListener('click', e => { const b = e.target.closest('[data-desfav]'); if (!b) return;
@@ -2607,7 +2614,8 @@ function redesenhar(){
   pintarStatus(); pintarMostrar(); pintarAtalhos(); desenharRuas(); pintarPresets();
   guardarFiltros();
 }
-function pintarStatus(){ const nf = visiveis.filter(x => x.fora).length; $('#status').textContent = `${(visiveis.length - nf).toLocaleString('pt-BR')} anúncios${nf ? ` + ${nf.toLocaleString('pt-BR')} fora do ar` : ''} · atualizado ${DADOS.gerado ? quando(DADOS.gerado) : '—'}`; }
+function pintarStatus(){ const nf = visiveis.filter(x => x.fora).length; const n = visiveis.length - nf;
+  $('#status').textContent = `${n.toLocaleString('pt-BR')} anúncio${n === 1 ? "" : "s"} no filtro${nf ? ` + ${nf.toLocaleString('pt-BR')} fora do ar` : ''} · dados de ${DADOS.gerado ? quando(DADOS.gerado) : '—'}`; }
 function trocarVista(v){
   st.vista = v;
   document.querySelectorAll('#abas button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
