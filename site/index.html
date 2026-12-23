@@ -1502,6 +1502,8 @@ function filtrar(){
   const vistos = new Set(), saida = [], aj = ajustesDoPainel();
   for (const id of ids) {
     const d = comAjustes(lerPreset(MEM.presets[id]), aj); if (!d) continue;
+    // "Mostrar" (não vistos, vistos, favoritos, oportunidades) é sempre o do painel: é o modo de ver, não um critério do filtro
+    d.visao = st.visao; d.soFav = st.soFav; d.soOport = st.soOport; d.opTags = st.opTags; d.opModo = st.opModo;
     if (d.neg && d.neg !== 'aluguel' && !VENDA_L) carregarVenda();   // um dos filtros é de compra: precisa da lista de venda
     for (const x of comPreset(d, filtrarUm)) if (!vistos.has(x.id)) { vistos.add(x.id); saida.push(x); }
   }
