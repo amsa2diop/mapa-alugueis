@@ -3584,7 +3584,9 @@ def _passa_preset(v, d, venda, perim_sel, ruas):
     return True
 
 # ---------- etiquetas de oportunidade (espelho do index.html: etiquetas(), descLocal(), poolRef()) ----------
-# Sua cara: 2 de 3 (70 m²+, condomínio R$ 300–700, palavra no texto). Preço abaixo: R$/m² contra vizinhos parecidos
+# Sua cara: obrigatório janela ampla (texto ou ficha, sem janela pequena) e condomínio informado até COND_CARA; o resto só soma.
+COND_CARA = 700
+# Preço abaixo: R$/m² contra vizinhos parecidos
 # (500 m, área ±30%, condomínio ±40%; senão 1 km; senão 500 m sem condomínio; senão o bairro), e a etiqueta vai para os
 # 25% da lista do filtro mais abaixo (nunca menos de 10%). Negociável: 3+ meses no ar com data conhecida ou baixou o preço.
 def _valor_op(v, venda): return (v.get("preco") if venda else v.get("total")) or 0
@@ -3645,7 +3647,7 @@ class _MercadoOp:
 def _etiquetas_op(v, vd, mercado, corte):
     tags = set()
     c = v.get("condominio") or 0
-    if (70 <= (v.get("area") or 0) <= 1000) + (300 <= c <= 700) + bool(v.get("pal")) >= 2 and not v.get("jp"): tags.add("cara")
+    if "janela ampla" in (v.get("pal") or []) and not v.get("jp") and 0 < c <= COND_CARA: tags.add("cara")   # espelho de etiquetas() no index.html
     d = mercado.desconto(v, vd)
     if d is not None and d >= corte: tags.add("preco")
     antigo = v.get("inicial") or v.get("velho")

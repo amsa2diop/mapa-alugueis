@@ -447,6 +447,9 @@ body.com-amp{overflow:hidden}
 .etq.novo{border-color:var(--ok)}
 .etq.breve{border-style:dashed;border-color:#b54708}
 .etq.fav{border-style:solid;border-color:var(--star)}
+.etq.aprox{outline:1.5px dashed rgba(20,20,20,.6);outline-offset:2px;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.etq.aprox>span:not(.est):not(.fez){font-style:italic}
+:root[data-theme="dark"] .etq.aprox{outline-color:rgba(255,255,255,.6)}
 .etq.mini{padding:3px;gap:0}
 .etq.mini>span:not(.est):not(.fez),.etq.mini small,.etq.mini em{display:none}
 .etq.mini:hover>span:not(.est):not(.fez){display:inline}
@@ -650,7 +653,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       <div class="rot-sub">Precisa ter</div>
       <div class="chips" id="fOpModo"><button data-v="qualquer">Qualquer uma</button><button data-v="duas">2 ou mais</button><button data-v="todas">Todas as escolhidas</button></div>
       <div class="nota">Para ver só as oportunidades, escolha “Oportunidades” em Mostrar (ou no botão do topo do mapa).
-        <b>Sua cara</b>: pelo menos 2 de 3: 70 m² ou mais; condomínio de R$ 300 a 700; varanda ou sacada, sala de 2 ambientes, janela ampla, área externa (garden, quintal, terraço), reformado, taco, escada/sem elevador, pé-direito alto ou prédio antigo. Vale o que está no texto ou na ficha do anúncio. Se o texto fala em janela pequena, não entra.
+        <b>Sua cara</b>: precisa ter as duas coisas: janela ampla (janelão, janelas grandes, porta-janela…) e condomínio informado de até R$ 700. Reformado, taco, varanda, sala de 2 ambientes, área externa, pé-direito alto, prédio antigo e 70 m² ou mais contam a favor e aparecem no motivo, mas sozinhos não bastam. Vale o que está no texto ou na ficha do anúncio. Se o texto fala em janela pequena, não entra.
         <b>Preço abaixo</b>: compara o R$/m² com o de anúncios parecidos ao redor (raio de 500 m, área e condomínio parecidos; se faltar base, 1 km ou o bairro) em todo o mercado coletado. Como dentro do seu teto quase tudo já fica abaixo do mercado, a etiqueta vai para os 25% da sua lista que estão mais abaixo dos vizinhos.
         <b>Negociável</b>: no ar há 3 meses ou mais (compra) ou 45 dias ou mais (aluguel), ou já baixou o preço em 3% ou mais.</div>
     </div>
@@ -1569,6 +1572,7 @@ const baixou = x => (x.preco_anterior > 0 && x.preco <= x.preco_anterior * (1 - 
    negociável: no ar há 3 meses (compra) ou 45 dias (aluguel), com data conhecida, ou baixou 3% ou mais */
 const MESES_NEG = x => x.neg === 'venda' ? 3 : 1.5;
 const ETQ = {cara:'Sua cara', preco:'Preço abaixo', negociar:'Negociável'};
+const COND_CARA = 700;   // condomínio barato (obrigatório no "Sua cara"); espelho em coletor.py
 // "preço abaixo": mede cada anúncio contra os vizinhos parecidos (raio de 500 m, área ±30%, condomínio ±40%, que indica
 // o padrão do prédio) em todo o mercado coletado; a etiqueta vai para os 25% da sua lista que estão mais abaixo dos vizinhos
 let gradeViz = {k: null, g: new Map()};
@@ -1629,11 +1633,14 @@ function etiquetas(x){
   if (x._et && x._et.k === k) return x._et;
   const e = {k, tags: [], porque: {}};
   // a sua cara
+  // obrigatório: janela ampla (no texto ou na ficha; janela pequena no texto tira) e condomínio até COND_CARA.
+  // O resto (reformado, taco, varanda, 70 m²+ …) só soma, aparece no "porquê".
   const pal = x.pal || [];
-  const c = x.condominio || 0, amplo = x.area >= 70 && x.area <= 1000, cond = c >= 300 && c <= 700;
-  if (!x.jp && amplo + cond + (pal.length > 0) >= 2) {   // jp: o texto fala em janela pequena
+  const c = x.condominio || 0, janela = pal.includes('janela ampla') && !x.jp, cond = c > 0 && c <= COND_CARA;
+  if (janela && cond) {
     e.tags.push('cara');
-    e.porque.cara = [amplo ? x.area + ' m²' : '', cond ? 'cond. ' + brl(c) : ''].filter(Boolean).concat(pal).join(' · ');
+    e.porque.cara = ['janela ampla', 'cond. ' + brl(c), x.area >= 70 && x.area <= 1000 ? x.area + ' m²' : ''].filter(Boolean)
+      .concat(pal.filter(p => p !== 'janela ampla')).join(' · ');
   }
   // preço abaixo
   const p = descLocal(x), corte = poolRef().corte;
@@ -2006,33 +2013,62 @@ const TOQUE = matchMedia('(pointer: coarse)').matches;
 const POP_L = !TOQUE && innerWidth > 900 ? 540 : 280;
 document.documentElement.classList.toggle('pop-largo', POP_L > 280);
 const mapa = L.map('mapa', {zoomControl:false, maxZoom:20, zoomSnap:0.25, doubleClickZoom: !TOQUE, scrollWheelZoom: false}).setView([-22.935, -43.17], 13);
-/* trackpad do computador: dois dedos arrastam o mapa para qualquer lado; pinça dá zoom no ponto do cursor.
-   A roda do mouse continua dando zoom (vem em saltos grandes e inteiros, sem movimento lateral). */
+/* trackpad do computador, imitando o toque do celular: dois dedos arrastam o mapa para qualquer lado e a pinça dá zoom
+   no ponto do cursor, acompanhando o dedo quadro a quadro (o mesmo caminho do Leaflet para a pinça na tela). Os pinos só se
+   reagrupam quando o gesto para. A roda do mouse continua dando zoom, com animação. */
 (() => {
   const el = mapa.getContainer();
-  let zAlvo = null, zTimer = null, zPonto = null;
-  const zoomPara = (dz, ev) => {
-    zAlvo = Math.max(mapa.getMinZoom(), Math.min(mapa.getMaxZoom(), (zAlvo ?? mapa.getZoom()) + dz));
-    zPonto = mapa.mouseEventToContainerPoint(ev);
-    if (!zTimer) zTimer = requestAnimationFrame(() => {
-      zTimer = null;
-      mapa.setZoomAround(zPonto, zAlvo, {animate: false});
-      zAlvo = null;
-    });
-  };
+  let g = null, quadro = null, fimT = null, dx = 0, dy = 0, dz = 0, ponto = null;
+  const limita = z => Math.max(mapa.getMinZoom(), Math.min(mapa.getMaxZoom(), z));
+  function comecar(){
+    if (g) return;
+    mapa._stop();
+    g = {zoomou: false};
+    mapa._moveStart(false, false);   // como o início de um arrasto
+  }
+  function aplicar(){
+    quadro = null; if (!g) return;
+    if (dz) {   // zoom em volta do cursor, sem animação nem reagrupar (como a pinça na tela)
+      if (!g.zoomou) { g.zoomou = true; mapa.fire('zoomstart'); }
+      const z = limita(mapa.getZoom() + dz), esc = mapa.getZoomScale(z, mapa.getZoom()), meio = mapa.getSize().divideBy(2);
+      const c = mapa.containerPointToLatLng(meio.add(ponto.subtract(meio).multiplyBy(1 - 1 / esc)));
+      mapa._move(c, z, {pinch: true, round: false});
+      dz = 0;
+    }
+    if (dx || dy) { mapa._rawPanBy(L.point(dx, dy)); mapa.fire('move'); dx = dy = 0; }
+  }
+  function terminar(){
+    fimT = null; if (!g) return;
+    if (quadro) { cancelAnimationFrame(quadro); aplicar(); }
+    const zoomou = g.zoomou; g = null;
+    if (zoomou) mapa._animateZoom(mapa.getCenter(), mapa._limitZoom(mapa.getZoom()), true, mapa.options.zoomSnap);   // igual ao fim da pinça na tela
+    else mapa._moveEnd(false);
+  }
+  const agenda = () => { if (!quadro) quadro = requestAnimationFrame(aplicar); clearTimeout(fimT); fimT = setTimeout(terminar, 160); };
   const ehMouse = e => e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+  let rodaZ = null, rodaT = null;
   el.addEventListener('wheel', e => {
     if (e.target.closest('.leaflet-popup, .leaflet-control')) return;   // rolar dentro do balão continua rolando o balão
     e.preventDefault();
-    if (e.ctrlKey) return zoomPara(-e.deltaY / 100, e);                 // pinça no trackpad (ou Ctrl + roda)
-    if (ehMouse(e)) return zoomPara(-Math.sign(e.deltaY) * 0.5, e);     // roda do mouse
-    const f = e.deltaMode === 1 ? 16 : 1;
-    mapa.panBy([e.deltaX * f, e.deltaY * f], {animate: false});         // dois dedos: arrasta
+    if (!e.ctrlKey && ehMouse(e) && !g) {   // roda do mouse: degraus de meio nível, com a animação do mapa
+      rodaZ = limita((rodaZ ?? mapa.getZoom()) - Math.sign(e.deltaY) * 0.5);
+      const p = mapa.mouseEventToContainerPoint(e);
+      clearTimeout(rodaT); rodaT = setTimeout(() => { mapa.setZoomAround(p, rodaZ); rodaZ = null; }, 40);
+      return;
+    }
+    comecar();
+    ponto = mapa.mouseEventToContainerPoint(e);
+    if (e.ctrlKey) dz += -e.deltaY * 0.0144;   // pinça (o navegador manda como Ctrl + roda): mesma escala do zoom da página
+    else { const f = e.deltaMode === 1 ? 16 : 1; dx += e.deltaX * f; dy += e.deltaY * f; }
+    agenda();
   }, {passive: false});
   // Safari no Mac manda a pinça como "gesture"
-  let g0 = null;
-  el.addEventListener('gesturestart', e => { e.preventDefault(); g0 = mapa.getZoom(); });
-  el.addEventListener('gesturechange', e => { e.preventDefault(); if (g0 != null) mapa.setZoomAround(mapa.mouseEventToContainerPoint(e), g0 + Math.log2(e.scale), {animate: false}); });
+  let g0 = null, s0 = 1;
+  el.addEventListener('gesturestart', e => { e.preventDefault(); comecar(); g0 = mapa.getZoom(); s0 = 1; });
+  el.addEventListener('gesturechange', e => {
+    e.preventDefault(); if (g0 == null) return;
+    ponto = mapa.mouseEventToContainerPoint(e); dz += Math.log2(e.scale / s0); s0 = e.scale; agenda();
+  });
   el.addEventListener('gestureend', e => { e.preventDefault(); g0 = null; });
 })();
 L.control.zoom({position:'bottomright'}).addTo(mapa);
@@ -2187,12 +2223,13 @@ function icone(x){
   if (aberto(x)) c.push('aberto');
   if (oculto(x)) c.push('oculto');
   if (pinoAtivo === x.id) c.push('ativo');
+  if (x.aprox) c.push('aprox');   // endereço não exato: contorno tracejado e "≈" antes do valor
   const enc = acaoDe(x).n; if (enc) c.push('enc' + enc);
   const ult = ehUltimo(x); if (ult) c.push('ultimo');
   const op = ehOport(x); if (op) c.push('op');   // oportunidade (pelas etiquetas escolhidas): bolinha vira losango
-  const dica = [x.fonte, x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', x.fora ? 'FORA DO AR desde ' + foraData(x) : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', enc === 2 ? 'contatado' : enc ? 'anúncio aberto' : aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
+  const dica = [x.fonte, x.aprox ? `local aproximado (pode estar a até ${margemDe(x)} m daqui)` : 'endereço exato', x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', x.fora ? 'FORA DO AR desde ' + foraData(x) : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', enc === 2 ? 'contatado' : enc ? 'anúncio aberto' : aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
   return L.divIcon({className:'etq-wrap', iconSize:[0,0], iconAnchor:[0,0], popupAnchor:[0,-12],
-    html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}${enc ? `<span class="fez">${enc === 2 ? '✓' : '↗'}</span>` : ''}<span>${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}${ult ? '<em>visto por último</em>' : ''}</div>`});
+    html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}${enc ? `<span class="fez">${enc === 2 ? '✓' : '↗'}</span>` : ''}<span>${x.aprox ? '≈ ' : ''}${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}${ult ? '<em>visto por último</em>' : ''}</div>`});
 }
 // as já abertas ficam por baixo das que ainda não foram vistas
 const ordemPino = x => pinoAtivo === x.id ? 2000 : ehUltimo(x) ? 1500 : x.fora ? -800 : aberto(x) ? -500 : 0;
