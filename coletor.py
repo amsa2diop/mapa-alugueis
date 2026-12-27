@@ -4076,7 +4076,7 @@ def publicar():
     if not (PUBLICAR / ".git").exists():
         log("Publicação: pasta publicar/ não configurada; pulando")
         return
-    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json",
+    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json", "camada.bin",
                  "sw.js", "manifest.json", "icone-180.png", "icone-192.png", "icone-512.png"):
         if (SITE / nome).exists():
             shutil.copyfile(SITE / nome, PUBLICAR / nome)

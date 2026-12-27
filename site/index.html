@@ -690,14 +690,11 @@ dialog p{font-size:13px;color:var(--ink2)}
         <div class="nota">Ligue/desligue cada área para filtrar na hora. Toque no nome para renomear; em ⋯ há duplicar e editar só aquele desenho. Em "Editar": arraste um ponto branco para movê-lo; clique (ou arraste) no ponto verde do meio de um lado para criar um ponto; clique (ou toque) num ponto branco para tirá-lo. Áreas novas ou ampliadas recebem anúncios na próxima atualização (até 1 hora).</div>
       </div>
     </div>
-    <div class="grupo">
+    <div class="grupo" id="camGrupo" hidden>
       <h3>Camada de ruas</h3>
       <div class="perim-ctl">
-        <div class="linha" id="camLinha" hidden><span>Mostrar no mapa</span><label class="switch"><input type="checkbox" id="camLiga"><span></span></label></div>
-        <div id="camLegenda" hidden></div>
-        <div class="botoes"><button type="button" class="botao" id="camCarregar">Carregar arquivo</button><button type="button" class="botao" id="camTirar" hidden>Remover</button></div>
-        <input type="file" id="camArq" accept=".json,application/json" hidden>
-        <div class="nota">Pinta as ruas do mapa a partir de um arquivo seu. Ele fica guardado só neste aparelho: não é enviado nem sincronizado.</div>
+        <div class="linha"><span>Mostrar no mapa</span><label class="switch"><input type="checkbox" id="camLiga"><span></span></label></div>
+        <div id="camLegenda"></div>
       </div>
     </div>
     <div class="grupo">
@@ -970,10 +967,14 @@ const Nuvem = {
   async entrou(u){
     if (this.cancelar) { this.cancelar(); this.cancelar = null; }
     this.user = u;
-    if (!u) { this.marcar('', 'Entrar'); return; }
+    if (!u) { Camada.fechar(); this.marcar('', 'Entrar'); return; }
     this.marcar('', 'sincronizando…', u.photoURL);
     try {
       const snap = await this.ref.get();
+      // chegou aqui: é a conta que pode ler a memória. A chave da camada mora nela
+      const nova = localStorage.getItem('camadaChaveNova'), chave = nova || (snap.exists && snap.data().camadaChave);
+      if (chave) Camada.abrir(chave);
+      if (nova && snap.exists) this.ref.set({camadaChave: nova}, {merge:true}).then(() => localStorage.removeItem('camadaChaveNova')).catch(() => {});
       if (!snap.exists) {
         // primeira vez: leva o que já estava marcado neste aparelho
         await this.ref.set({dono: u.uid, ...this.serializar(MEM)});
@@ -2188,23 +2189,13 @@ const camadaMetro = L.layerGroup(METRO.map(([n, la, lo, l]) => L.marker([la, lo]
   icon: L.divIcon({className:'', iconSize:null, html:`<div class="metro"><b style="background:${COR_LINHA[l]}">${l === 'b' ? 'B' : 'M'}</b><span>${n}</span></div>`})}))).addTo(mapa);
 const nomesMetro = () => mapa.getContainer().classList.toggle('metro-nomes', mapa.getZoom() >= 14.5);
 mapa.on('zoomend', nomesMetro); nomesMetro();
-/* ---------- camada de ruas: lida de um arquivo e guardada só neste aparelho (IndexedDB) ----------
+/* ---------- camada de ruas: vem cifrada em camada.bin; a chave fica na memória da conta dona (só ela lê) ----------
    Formato: {tipo:'camada-ruas', titulo, nota, trechos:[[faixa 0 a 5, linha codificada (polyline 1e-5), ...], ...]} */
-(() => {
+const Camada = (() => {
   const CORES = ['#9aa0a6', '#f4c20d', '#f08c00', '#e8590c', '#c92a2a', '#8e24aa'], ZOOM_MIN = 14;
   const painel = mapa.createPane('ruascam'); painel.style.zIndex = 390; painel.style.pointerEvents = 'none';
   const pincel = L.canvas({pane:'ruascam', padding:.3}), grupo = L.layerGroup().addTo(mapa);
   let dados = null, trechos = null, liga = localStorage.getItem('camadaLiga') !== '0';
-  const banco = (modo, acao) => new Promise((ok, erro) => {
-    const a = indexedDB.open('camada-ruas', 1);
-    a.onupgradeneeded = () => a.result.createObjectStore('c');
-    a.onerror = () => erro(a.error);
-    a.onsuccess = () => {
-      const t = a.result.transaction('c', modo), r = acao(t.objectStore('c'));
-      t.oncomplete = () => { ok(r.result); a.result.close(); };
-      t.onerror = () => erro(t.error);
-    };
-  });
   function ler(cod){
     const pts = []; let i = 0, la = 0, lo = 0;
     const num = () => { let r = 0, d = 0, b; do { b = cod.charCodeAt(i++) - 63; r |= (b & 31) << d; d += 5; } while (b >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };
@@ -2240,8 +2231,7 @@ mapa.on('zoomend', nomesMetro); nomesMetro();
     ' mais &nbsp;<i style="background:' + CORES[0] + '"></i> sem registro</div>';
   function mostrar(){
     const tem = !!dados;
-    $('#camLinha').hidden = $('#camTirar').hidden = $('#camLegenda').hidden = $('#atCam').hidden = !tem;
-    $('#camCarregar').textContent = tem ? 'Trocar arquivo' : 'Carregar arquivo';
+    $('#camGrupo').hidden = $('#atCam').hidden = !tem;
     $('#camLiga').checked = liga; $('#atCam').classList.toggle('liga', liga);
     if (tem) $('#camLegenda').innerHTML = `<div><b>${esc(dados.titulo || 'Camada')}</b></div>${escala()}<div class="nota">${esc(dados.nota || '')}</div>`;
     desenhar();
@@ -2249,24 +2239,25 @@ mapa.on('zoomend', nomesMetro); nomesMetro();
   const alternar = v => { liga = v; localStorage.setItem('camadaLiga', v ? '1' : '0'); mostrar(); };
   $('#camLiga').onchange = e => alternar(e.target.checked);
   $('#atCam').onclick = () => alternar(!liga);
-  $('#camCarregar').onclick = () => $('#camArq').click();
-  $('#camArq').onchange = async e => {
-    const arq = e.target.files[0]; e.target.value = ''; if (!arq) return;
-    try {
-      const d = JSON.parse(await arq.text());
-      if (d.tipo !== 'camada-ruas' || !Array.isArray(d.trechos)) throw new Error('formato');
-      dados = d; trechos = null; liga = true; localStorage.setItem('camadaLiga', '1');
-      mostrar();
-      await banco('readwrite', s => s.put(d, 'camada')).catch(() => alert('A camada abriu, mas não deu para guardar neste aparelho.'));
-    } catch { alert('Este arquivo não é uma camada de ruas.'); }
-  };
-  $('#camTirar').onclick = async () => {
-    if (!confirm('Remover a camada deste aparelho? O arquivo original não é apagado.')) return;
-    dados = trechos = null; mostrar();
-    await banco('readwrite', s => s.delete('camada')).catch(() => {});
-  };
   mapa.on('moveend', desenhar);
-  banco('readonly', s => s.get('camada')).then(d => { if (d) { dados = d; mostrar(); } }).catch(() => {});
+  try { indexedDB.deleteDatabase('camada-ruas'); } catch {}
+  const bytes = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  // endereço com #camada=<chave>: guarda a chave até a conta dona entrar
+  const m = location.hash.match(/^#camada=([\w-]{43})$/);
+  if (m) { localStorage.setItem('camadaChaveNova', m[1]); history.replaceState(null, '', location.pathname + location.search); }
+  return {
+    async abrir(chave){
+      try {
+        const r = await fetch('camada.bin', {cache:'no-cache'}); if (!r.ok) return;
+        const b = new Uint8Array(await r.arrayBuffer());
+        const k = await crypto.subtle.importKey('raw', bytes(chave), 'AES-GCM', false, ['decrypt']);
+        const gz = await crypto.subtle.decrypt({name:'AES-GCM', iv:b.slice(0, 12)}, k, b.slice(12));
+        dados = JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+        trechos = null; mostrar();
+      } catch (e) { console.warn('camada', e); }
+    },
+    fechar(){ dados = trechos = null; mostrar(); },
+  };
 })();
 // agrupamento do Leaflet.markercluster: agrupa o que está próximo em qualquer zoom;
 // no zoom máximo, pinos no mesmo endereço se abrem em leque ao clicar
