@@ -4076,6 +4076,16 @@ def publicar():
     if not (PUBLICAR / ".git").exists():
         log("Publicação: pasta publicar/ não configurada; pulando")
         return
+    if os.environ.get("GITHUB_ACTIONS"):
+        # a coleta dura horas: a página é relida do ramo coletor na hora de publicar, senão uma
+        # rodada que começou antes de uma mudança no site devolve a versão velha por cima
+        import subprocess
+        try:
+            for cmd in (["fetch", "-q", "--depth", "1", "origin", "coletor"],
+                        ["checkout", "FETCH_HEAD", "--", "site/index.html", "site/sw.js", "site/camada.bin"]):
+                subprocess.run(["git", *cmd], cwd=SITE.parent, check=True, capture_output=True, timeout=120)
+        except Exception as e:
+            log("Publicação: não consegui reler a página atual:", repr(e)[:200])
     for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json", "camada.bin",
                  "sw.js", "manifest.json", "icone-180.png", "icone-192.png", "icone-512.png"):
         if (SITE / nome).exists():
