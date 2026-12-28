@@ -2659,6 +2659,8 @@ MARGEM_EXATO = 60
 MARGEM_APROX = {"Loft": 250, "VivaReal": 400, "Imobiliárias": 800, "OLX": 900, "Chaves na Mão": 900, "Imovelweb": 1000}
 MARGEM_APROX_PADRAO = 800
 
+FOLGA_M = 300   # entorno das áreas desenhadas que também entra no mapa (mesmo valor no index.html)
+
 def margem_de(v):
     return MARGEM_APROX.get(v.get("fonte"), MARGEM_APROX_PADRAO) if v.get("aprox") else MARGEM_EXATO
 
@@ -2756,7 +2758,7 @@ def na_area(v, perim, margem=None):
         return True
     if v.get("lat") is None or v.get("lng") is None:
         return not v.get("bairro") or sem_acento(v["bairro"]) in BAIRROS_PERIM
-    return no_perimetro(v["lat"], v["lng"], perim, margem_de(v) if margem is None else margem)
+    return no_perimetro(v["lat"], v["lng"], perim, max(margem_de(v), FOLGA_M) if margem is None else margem)
 
 def retangulos_escopo(perim, meia=0.016):
     """Anéis (lng, lat) em volta do centro de cada bairro escolhido que não cai numa área desenhada,
@@ -3580,7 +3582,7 @@ def _passa_preset(v, d, venda, perim_sel, ruas):
         tipo, nome = _partes_rua(v["endereco"]); cid = sem_acento(v.get("cidade"))
         if any(nome == r.get("nome") and (not r.get("c") or cid == r["c"]) and (not r.get("tipo") or not tipo or tipo == r["tipo"]) for r in ruas):
             return False
-    if perim_sel and v.get("lat") is not None and not no_perimetro(v["lat"], v["lng"], perim_sel, margem_de(v)): return False
+    if perim_sel and v.get("lat") is not None and not no_perimetro(v["lat"], v["lng"], perim_sel, max(margem_de(v), FOLGA_M)): return False
     return True
 
 # ---------- etiquetas de oportunidade (espelho do index.html: etiquetas(), descLocal(), poolRef()) ----------

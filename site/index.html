@@ -416,14 +416,13 @@ body.com-amp{overflow:hidden}
 .leaflet-bar{border:1px solid var(--line)!important;box-shadow:none!important}
 .leaflet-control-attribution{background:color-mix(in srgb,var(--bg) 80%,transparent)!important;color:var(--ink3)!important}
 .leaflet-control-attribution a{color:var(--ink2)!important}
-/* mancha criminal: legenda no canto do mapa; tocar abre a explicação */
+/* mancha criminal: legenda no menu de filtros e no painel */
 .cam-escala{display:flex;align-items:center;flex-wrap:wrap;gap:3px 9px;font-size:12px;color:var(--ink2)}
 .cam-escala i{display:inline-block;width:14px;height:5px;border-radius:2px;margin-right:4px;vertical-align:middle}
-.cam-chave{position:absolute;left:8px;bottom:22px;z-index:500;max-width:min(290px,calc(100% - 70px));background:var(--bg);border-radius:8px;padding:5px 8px;box-shadow:0 1px 5px rgba(0,0,0,.3);font-size:12px}
-.cam-chave[hidden]{display:none}
-.cam-chave summary{cursor:pointer;font-weight:600;list-style:none}
-.cam-chave summary::after{content:' ⓘ';font-weight:400;color:var(--ink3)}
-.cam-chave .nota{margin-top:5px;line-height:1.4}
+.cam-menu{padding:0 12px 8px;max-width:260px;font-size:12px}
+.cam-menu[hidden]{display:none}
+.cam-menu summary{cursor:pointer;color:var(--ink3);margin-top:5px}
+.cam-menu .nota{margin-top:4px;line-height:1.4;color:var(--ink3)}
 /* etiqueta de preço no mapa: branca = ainda não aberta; cinza = já aberta */
 .metro{position:absolute;left:0;top:0;transform:translate(-9px,-9px);display:flex;align-items:center;gap:4px;white-space:nowrap;pointer-events:none}
 .metro b{width:18px;height:18px;border-radius:5px;color:#fff;font:800 11px/18px Inter,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.35)}
@@ -713,7 +712,6 @@ dialog p{font-size:13px;color:var(--ink2)}
   <main class="palco" id="palco">
     <div class="banc-aviso" id="bancAviso" hidden></div>
     <div id="mapa"></div>
-    <div class="cam-chave" id="camChave" hidden></div>
     <div class="atalhos" id="atalhos">
       <button type="button" class="at" id="atNeg" title="Toque para alternar: Alugar → Comprar → Os dois (segure para ver as opções)"></button>
       <button type="button" class="at" id="atNovo" title="Anunciado há: qualquer data → 24 h → 3 dias → 7 dias → + de 1 mês → + de 3 meses → + de 6 meses → + de 1 ano (segure para ver as opções)"></button>
@@ -750,6 +748,7 @@ dialog p{font-size:13px;color:var(--ink2)}
         <div class="meta num" id="contFav"></div>
         <div class="chips" id="favOrdem"><button data-v="fav">Favoritado por último</button><button data-v="barato">Menor preço</button><button data-v="caro">Maior preço</button></div>
         <div class="chips" id="favNeg"><button data-v="todos">Aluguel e venda</button><button data-v="aluguel">Aluguel</button><button data-v="venda">Venda</button></div>
+        <div class="chips" id="favCont"><button data-v="todos">Todos</button><button data-v="nao">Ainda não contatei</button><button data-v="sim">Já contatei</button></div>
       </div>
       <div class="grade" id="gradeFav"></div>
     </div>
@@ -1235,6 +1234,7 @@ function margemDe(x){
   const M = (DADOS && DADOS.margens) || {exato:60, aprox:{}, padrao:800};
   return x.aprox ? (M.aprox[x.fonte] || M.padrao) : M.exato;
 }
+const FOLGA_M = 300;   // entorno das áreas desenhadas que também entra no mapa
 function pertoDaBorda(lng, lat, anel, metros){
   const kx = Math.cos(lat * Math.PI / 180), lim = metros / 111000, px = lng * kx;
   for (let i = 0; i < anel.length - 1; i++) {
@@ -1248,7 +1248,7 @@ function pertoDaBorda(lng, lat, anel, metros){
 function noPerimetro(x){
   const ps = poligonos(MEM.perimetro);
   if (!ps.length) return true;
-  const mg = margemDe(x);
+  const mg = Math.max(margemDe(x), FOLGA_M);
   return ps.some(p => dentroAnel(x.lng, x.lat, p[0])) || ps.some(p => pertoDaBorda(x.lng, x.lat, p[0], mg));
 }
 
@@ -2215,7 +2215,6 @@ const Camada = (() => {
   function desenhar(){
     grupo.clearLayers();
     const ligada = !!dados && liga, z = mapa.getZoom();
-    $('#camChave').hidden = !ligada;
     if (!ligada || z < ZOOM_MIN) return;
     if (!trechos) preparar();
     const b = mapa.getBounds().pad(.3), s = b.getSouth(), n = b.getNorth(), o = b.getWest(), l = b.getEast();
@@ -2234,7 +2233,6 @@ const Camada = (() => {
     $('#camLiga').checked = liga;
     if (tem) {
       $('#camLegenda').innerHTML = `<div><b>${esc(dados.titulo || 'Mancha criminal')}</b></div>${escala()}${explica()}`;
-      $('#camChave').innerHTML = `<details><summary>${esc(dados.titulo || 'Mancha criminal')}</summary>${explica()}</details>${escala()}`;
     }
     desenhar();
   }
@@ -2248,6 +2246,7 @@ const Camada = (() => {
   if (m) { localStorage.setItem('camadaChaveNova', m[1]); history.replaceState(null, '', location.pathname + location.search); }
   return {
     tem: () => !!dados, ligada: () => liga, alternar: () => alternar(!liga),
+    legenda: () => `${escala()}<details><summary>Como é calculado</summary>${explica()}</details>`,
     async abrir(chave){
       try {
         const r = await fetch('camada.bin', {cache:'no-cache'}); if (!r.ok) return;
@@ -2477,7 +2476,7 @@ function contarNaArea(f){
   const anel = f.geometry && f.geometry.type === 'Polygon' ? f.geometry.coordinates[0] : null;
   if (!anel) return 0;
   return DADOS.anuncios.filter(x => x.lat != null &&
-    (dentroAnel(x.lng, x.lat, anel) || pertoDaBorda(x.lng, x.lat, anel, margemDe(x)))).length;
+    (dentroAnel(x.lng, x.lat, anel) || pertoDaBorda(x.lng, x.lat, anel, Math.max(margemDe(x), FOLGA_M)))).length;
 }
 let areaMenu = null, areaNome = null;   // área com as opções abertas / sendo renomeada
 function desenharAreas(){
@@ -2706,32 +2705,35 @@ function pintarFavN(){
   if (cacheFavN.k !== k) { const {L, sumidos} = listaFav(); cacheFavN = {k, n: L.length + sumidos.length}; }
   $('#favN').textContent = cacheFavN.n ? String(cacheFavN.n) : '';
 }
-st.favOrdem ||= 'fav'; st.favNeg ||= 'todos';
+st.favOrdem ||= 'fav'; st.favNeg ||= 'todos'; st.favCont ||= 'todos';
 let chaveFav = '';
 function desenharFav(){
   const {L, sumidos} = listaFav();
   const neg = x => x.neg || 'aluguel', ok = n => st.favNeg === 'todos' || n === st.favNeg;
   const casaSumido = o => !consulta.length || consulta.some(g => g.every(p => (' ' + normB([o.sumido.l, o.sumido.d, o.sumido.q].join(' ')) + ' ').includes(' ' + p)));
   const total = L.filter(x => ok(neg(x))).length + sumidos.filter(o => ok(o.sumido.neg)).length;
-  let itens = L.filter(x => ok(neg(x)) && casaBusca(x)).map(x => ({x, t: quandoFav(x), v: valor(x) || 0}))
-    .concat(sumidos.filter(o => ok(o.sumido.neg) && casaSumido(o)).map(o => ({o, t: o.t, v: o.sumido.p || 0})));
+  // contatado = toquei em WhatsApp ou Ligar; só ter aberto o anúncio não conta
+  const okCont = id => st.favCont === 'todos' || (acaoDe(id).n === 2) === (st.favCont === 'sim');
+  let itens = L.filter(x => ok(neg(x)) && okCont(x) && casaBusca(x)).map(x => ({x, t: quandoFav(x), v: valor(x) || 0}))
+    .concat(sumidos.filter(o => ok(o.sumido.neg) && okCont({id:o.id}) && casaSumido(o)).map(o => ({o, t: o.t, v: o.sumido.p || 0})));
   itens.sort(st.favOrdem === 'barato' ? (a, b) => a.v - b.v : st.favOrdem === 'caro' ? (a, b) => b.v - a.v : (a, b) => b.t - a.t);
   const nS = itens.filter(i => i.o || (i.x && i.x.fora)).length;
   $('#contFav').innerHTML = esc((consulta.length ? `${itens.length.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} favoritos com a busca “${(st.busca || '').trim()}”` : `${itens.length.toLocaleString('pt-BR')} favoritos`) + (nS ? ` · ${nS} ${nS > 1 ? 'saíram' : 'saiu'} do ar` : '') + (st.favNeg !== 'aluguel' && !VENDA_L ? ' · carregando a venda…' : ''))
     + (consulta.length ? ' <button type="button" class="linkzinho" id="favLimpa">limpar a busca</button>' : '');
   document.querySelectorAll('#favOrdem button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favOrdem));
   document.querySelectorAll('#favNeg button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favNeg));
+  document.querySelectorAll('#favCont button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favCont));
   $('#gradeFav').dataset.col = st.colunas || 3;
   const htmlFav = i => i.x
     ? card(i.x).replace('<div class="info">', `<div class="info"><div class="quandofav">★ favoritado ${i.t ? quando(new Date(i.t).toISOString()) : ''}</div>`)
     : cardFavSumido(i.o);
-  const k = [st.favOrdem, st.favNeg, st.colunas, itens.map(i => i.x ? i.x.id : i.o.id).join()].join('|');
+  const k = [st.favOrdem, st.favNeg, st.favCont, st.colunas, itens.map(i => i.x ? i.x.id : i.o.id).join()].join('|');
   if (k === chaveFav && itens.length && $('#gradeFav .card')) {   // os mesmos favoritos: só atualiza os cartões
     const por = new Map(itens.map(i => [i.x ? i.x.id : i.o.id, i]));
     atualizarCards($('#gradeFav'), id => por.has(id) ? htmlFav(por.get(id)) : '');
   } else {
     chaveFav = k;
-    $('#gradeFav').innerHTML = itens.length ? itens.map(htmlFav).join('') : consulta.length && total ? '<div class="vazio">Nenhum favorito casa com a busca.</div>' : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
+    $('#gradeFav').innerHTML = itens.length ? itens.map(htmlFav).join('') : consulta.length && total ? '<div class="vazio">Nenhum favorito casa com a busca.</div>' : st.favCont !== 'todos' && total ? '<div class="vazio">Nenhum favorito nesse filtro.</div>' : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
   }
   pintarFavN();
 }
@@ -2747,6 +2749,7 @@ function cardFavSumido(o){
 $('#contFav').addEventListener('click', e => { if (!e.target.closest('#favLimpa')) return; st.busca = ''; lerBusca(); pintarBusca(); redesenhar(); });
 $('#favOrdem').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favOrdem = b.dataset.v; guardarFiltros(); desenharFav(); });
 $('#favNeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favNeg = b.dataset.v; guardarFiltros(); if (st.favNeg !== 'aluguel') carregarVenda(); desenharFav(); });
+$('#favCont').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favCont = b.dataset.v; guardarFiltros(); desenharFav(); });
 $('#gradeFav').addEventListener('click', e => { const b = e.target.closest('[data-desfav]'); if (!b) return;
   const id = b.dataset.desfav, val = Object.assign({}, MEM.favoritos[id], {v: false, t: Date.now()});
   MEM.favoritos[id] = val; LS.set('memoria', MEM); Nuvem.marcacao('favoritos', {[id]: val}); desenharFav(); pintarFavN(); });
@@ -3055,7 +3058,7 @@ function pintarMenuVisao(){
   menuVisao.querySelector('[data-so=fav]').classList.toggle('on', st.soFav);
   menuVisao.querySelector('[data-so=oport]').classList.toggle('on', st.soOport);
   menuVisao.querySelector('[data-so=fora]').classList.toggle('on', !!st.fora);
-  const c = menuVisao.querySelector('[data-so=cam]'); if (c) c.classList.toggle('on', Camada.ligada());
+  const c = menuVisao.querySelector('[data-so=cam]'); if (c) { c.classList.toggle('on', Camada.ligada()); menuVisao.querySelector('.cam-menu').hidden = !Camada.ligada(); }
 }
 function abrirMenuVisao(b){
   fecharMenuVisao(); if (typeof fecharMenuAt === 'function') fecharMenuAt();
@@ -3065,7 +3068,7 @@ function abrirMenuVisao(b){
     '<hr><button type="button" class="tog" data-so="fav">★ Só favoritos</button><button type="button" class="tog" data-so="oport">◆ Só oportunidades</button>' +
     '<button type="button" class="tog" data-so="fora" title="Anúncios que a coleta viu e que já não abrem: ficam esmaecidos, com fotos e dados">⛔ Incluir fora do ar' + (DADOS.n_fora ? ` (${DADOS.n_fora})` : '') + '</button>' +
     '<small>Estes se somam ao de cima. Favoritos e encaminhados aparecem sempre, mesmo fora do ar.<br>Encaminhados: abri no site ou entrei em contato.<br>Contatados: WhatsApp ou ligação.</small>' +
-    (typeof Camada !== 'undefined' && Camada.tem() ? '<hr><button type="button" class="tog" data-so="cam">▨ Mancha criminal</button>' : '');
+    (typeof Camada !== 'undefined' && Camada.tem() ? '<hr><button type="button" class="tog" data-so="cam">▨ Mancha criminal</button><div class="cam-menu">' + Camada.legenda() + '</div>' : '');
   const r = b.getBoundingClientRect();
   m.style.position = 'fixed'; m.style.top = (r.bottom + 6) + 'px';
   m.style.left = Math.max(10, Math.min(r.left, innerWidth - 270)) + 'px';
