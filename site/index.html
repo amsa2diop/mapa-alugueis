@@ -416,12 +416,14 @@ body.com-amp{overflow:hidden}
 .leaflet-bar{border:1px solid var(--line)!important;box-shadow:none!important}
 .leaflet-control-attribution{background:color-mix(in srgb,var(--bg) 80%,transparent)!important;color:var(--ink3)!important}
 .leaflet-control-attribution a{color:var(--ink2)!important}
-/* camada de ruas (arquivo carregado pela pessoa) */
-.cam-escala{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--ink2)}
-.cam-escala i{display:inline-block;width:18px;height:6px;border-radius:2px}
-.cam-chave{position:absolute;left:8px;bottom:22px;z-index:500;background:var(--bg);border-radius:8px;padding:5px 8px;box-shadow:0 1px 5px rgba(0,0,0,.3);pointer-events:none;font-size:12px}
+/* mancha criminal: legenda no canto do mapa; tocar abre a explicação */
+.cam-escala{display:flex;align-items:center;flex-wrap:wrap;gap:3px 9px;font-size:12px;color:var(--ink2)}
+.cam-escala i{display:inline-block;width:14px;height:5px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.cam-chave{position:absolute;left:8px;bottom:22px;z-index:500;max-width:min(290px,calc(100% - 70px));background:var(--bg);border-radius:8px;padding:5px 8px;box-shadow:0 1px 5px rgba(0,0,0,.3);font-size:12px}
 .cam-chave[hidden]{display:none}
-#atCam.liga{outline:2px solid currentColor}
+.cam-chave summary{cursor:pointer;font-weight:600;list-style:none}
+.cam-chave summary::after{content:' ⓘ';font-weight:400;color:var(--ink3)}
+.cam-chave .nota{margin-top:5px;line-height:1.4}
 /* etiqueta de preço no mapa: branca = ainda não aberta; cinza = já aberta */
 .metro{position:absolute;left:0;top:0;transform:translate(-9px,-9px);display:flex;align-items:center;gap:4px;white-space:nowrap;pointer-events:none}
 .metro b{width:18px;height:18px;border-radius:5px;color:#fff;font:800 11px/18px Inter,system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff,0 1px 4px rgba(0,0,0,.35)}
@@ -517,7 +519,7 @@ body.com-amp{overflow:hidden}
 .atalhos .at-op .modo{font-style:italic}
 .atalhos .at.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
 .palco.lista .atalhos,.palco.sites .atalhos,.palco.fav .atalhos,.palco.fav .at-menu,.palco.lista .at-menu:not(.visao),.palco.sites .at-menu:not(.visao){display:none}
-.at-menu.visao{z-index:2000;min-width:200px}
+.at-menu.visao{z-index:2000;min-width:200px;max-height:calc(100dvh - 16px);overflow:auto}
 .at-menu.visao hr{border:0;border-top:1px solid var(--line);margin:4px 6px}
 .at-menu.visao small{padding:4px 12px 6px;color:var(--ink3);font-size:11px}
 .at-menu .tog.on::after{content:' ✓'}
@@ -691,7 +693,7 @@ dialog p{font-size:13px;color:var(--ink2)}
       </div>
     </div>
     <div class="grupo" id="camGrupo" hidden>
-      <h3>Camada de ruas</h3>
+      <h3>Mancha criminal</h3>
       <div class="perim-ctl">
         <div class="linha"><span>Mostrar no mapa</span><label class="switch"><input type="checkbox" id="camLiga"><span></span></label></div>
         <div id="camLegenda"></div>
@@ -716,7 +718,6 @@ dialog p{font-size:13px;color:var(--ink2)}
       <button type="button" class="at" id="atNeg" title="Toque para alternar: Alugar → Comprar → Os dois (segure para ver as opções)"></button>
       <button type="button" class="at" id="atNovo" title="Anunciado há: qualquer data → 24 h → 3 dias → 7 dias → + de 1 mês → + de 3 meses → + de 6 meses → + de 1 ano (segure para ver as opções)"></button>
       <button type="button" class="tg at" data-tg="novos" title="Toque para escolher: vistos ou não vistos, só favoritos, só oportunidades (dá para combinar)">◌ Vistos e não vistos</button>
-      <button type="button" class="at" id="atCam" hidden title="Liga e desliga a camada de ruas">▤ Ruas</button>
       <div class="at-op" id="atOport" hidden><button type="button" data-et="cara">◆ Sua cara</button><button type="button" data-et="preco">◆ Preço abaixo</button><button type="button" data-et="negociar">◆ Negociável</button><button type="button" class="modo" id="atOpModo" title="Toque para alternar: qualquer uma → 2 ou mais → todas as escolhidas"></button></div>
     </div>
     <div class="aviso-perim" id="avisoPerim">Editando perímetro — arraste os pontos</div>
@@ -2189,10 +2190,10 @@ const camadaMetro = L.layerGroup(METRO.map(([n, la, lo, l]) => L.marker([la, lo]
   icon: L.divIcon({className:'', iconSize:null, html:`<div class="metro"><b style="background:${COR_LINHA[l]}">${l === 'b' ? 'B' : 'M'}</b><span>${n}</span></div>`})}))).addTo(mapa);
 const nomesMetro = () => mapa.getContainer().classList.toggle('metro-nomes', mapa.getZoom() >= 14.5);
 mapa.on('zoomend', nomesMetro); nomesMetro();
-/* ---------- camada de ruas: vem cifrada em camada.bin; a chave fica na memória da conta dona (só ela lê) ----------
-   Formato: {tipo:'camada-ruas', titulo, nota, trechos:[[faixa 0 a 5, linha codificada (polyline 1e-5), ...], ...]} */
+/* ---------- mancha criminal: vem cifrada em camada.bin; a chave fica na memória da conta dona (só ela lê) ----------
+   Formato: {tipo:'camada-ruas', titulo, nota, trechos:[[faixa 1 a 3, linha codificada (polyline 1e-5), ...], ...]} */
 const Camada = (() => {
-  const CORES = ['#9aa0a6', '#f4c20d', '#f08c00', '#e8590c', '#c92a2a', '#8e24aa'], ZOOM_MIN = 14;
+  const CORES = ['', '#fab005', '#f76707', '#d6002f'], ZOOM_MIN = 12;  // trechos que somam 50%, 25% e 10% dos registros
   const painel = mapa.createPane('ruascam'); painel.style.zIndex = 390; painel.style.pointerEvents = 'none';
   const pincel = L.canvas({pane:'ruascam', padding:.3}), grupo = L.layerGroup().addTo(mapa);
   let dados = null, trechos = null, liga = localStorage.getItem('camadaLiga') !== '0';
@@ -2213,32 +2214,32 @@ const Camada = (() => {
   }
   function desenhar(){
     grupo.clearLayers();
-    const ligada = !!dados && liga;
-    const z = mapa.getZoom();
+    const ligada = !!dados && liga, z = mapa.getZoom();
     $('#camChave').hidden = !ligada;
-    if (ligada) $('#camChave').innerHTML = z < ZOOM_MIN ? 'Aproxime o mapa para ver as ruas' : escala();
     if (!ligada || z < ZOOM_MIN) return;
     if (!trechos) preparar();
     const b = mapa.getBounds().pad(.3), s = b.getSouth(), n = b.getNorth(), o = b.getWest(), l = b.getEast();
     const porFaixa = CORES.map(() => []);
-    for (const t of trechos) if (t.n >= s && t.s <= n && t.l >= o && t.o <= l) porFaixa[t.f].push(t.p);
-    const esp = z >= 17 ? 7 : z >= 16 ? 5 : z >= 15 ? 4 : 3;
-    porFaixa.forEach((linhas, f) => {
-      if (linhas.length) L.polyline(linhas, {renderer:pincel, interactive:false, color:CORES[f], weight:f ? esp : Math.max(1, esp - 3), opacity:f ? .8 : .6, pmIgnore:true}).addTo(grupo);
+    for (const t of trechos) if (t.n >= s && t.s <= n && t.l >= o && t.o <= l && porFaixa[t.f]) porFaixa[t.f].push(t.p);
+    const esp = z >= 17 ? 7 : z >= 16 ? 5 : z >= 15 ? 4 : z >= 13 ? 2.5 : 1.5;
+    porFaixa.forEach((linhas, f) => {   // a faixa mais carregada é desenhada por último, por cima
+      if (linhas.length) L.polyline(linhas, {renderer:pincel, interactive:false, color:CORES[f], weight:f === 3 ? esp * 1.35 : esp, opacity:.9, pmIgnore:true}).addTo(grupo);
     });
   }
-  const escala = () => '<div class="cam-escala">menos ' + CORES.slice(1).map(c => `<i style="background:${c}"></i>`).join('') +
-    ' mais &nbsp;<i style="background:' + CORES[0] + '"></i> sem registro</div>';
+  const escala = () => '<div class="cam-escala">' + [[3, '10%'], [2, '25%'], [1, '50%']].map(([f, r]) => `<span><i style="background:${CORES[f]}"></i>${r}</span>`).join('') + '</div>';
+  const explica = () => `<div class="nota">${esc(dados.nota || '')}</div>`;
   function mostrar(){
     const tem = !!dados;
-    $('#camGrupo').hidden = $('#atCam').hidden = !tem;
-    $('#camLiga').checked = liga; $('#atCam').classList.toggle('liga', liga);
-    if (tem) $('#camLegenda').innerHTML = `<div><b>${esc(dados.titulo || 'Camada')}</b></div>${escala()}<div class="nota">${esc(dados.nota || '')}</div>`;
+    $('#camGrupo').hidden = !tem;
+    $('#camLiga').checked = liga;
+    if (tem) {
+      $('#camLegenda').innerHTML = `<div><b>${esc(dados.titulo || 'Mancha criminal')}</b></div>${escala()}${explica()}`;
+      $('#camChave').innerHTML = `<details><summary>${esc(dados.titulo || 'Mancha criminal')}</summary>${explica()}</details>${escala()}`;
+    }
     desenhar();
   }
   const alternar = v => { liga = v; localStorage.setItem('camadaLiga', v ? '1' : '0'); mostrar(); };
   $('#camLiga').onchange = e => alternar(e.target.checked);
-  $('#atCam').onclick = () => alternar(!liga);
   mapa.on('moveend', desenhar);
   try { indexedDB.deleteDatabase('camada-ruas'); } catch {}
   const bytes = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -2246,6 +2247,7 @@ const Camada = (() => {
   const m = location.hash.match(/^#camada=([\w-]{43})$/);
   if (m) { localStorage.setItem('camadaChaveNova', m[1]); history.replaceState(null, '', location.pathname + location.search); }
   return {
+    tem: () => !!dados, ligada: () => liga, alternar: () => alternar(!liga),
     async abrir(chave){
       try {
         const r = await fetch('camada.bin', {cache:'no-cache'}); if (!r.ok) return;
@@ -3053,6 +3055,7 @@ function pintarMenuVisao(){
   menuVisao.querySelector('[data-so=fav]').classList.toggle('on', st.soFav);
   menuVisao.querySelector('[data-so=oport]').classList.toggle('on', st.soOport);
   menuVisao.querySelector('[data-so=fora]').classList.toggle('on', !!st.fora);
+  const c = menuVisao.querySelector('[data-so=cam]'); if (c) c.classList.toggle('on', Camada.ligada());
 }
 function abrirMenuVisao(b){
   fecharMenuVisao(); if (typeof fecharMenuAt === 'function') fecharMenuAt();
@@ -3061,19 +3064,22 @@ function abrirMenuVisao(b){
   m.innerHTML = Object.entries(ROT_VISAO).map(([v, r]) => `<button type="button" data-vis="${v}">${r}</button>`).join('') +
     '<hr><button type="button" class="tog" data-so="fav">★ Só favoritos</button><button type="button" class="tog" data-so="oport">◆ Só oportunidades</button>' +
     '<button type="button" class="tog" data-so="fora" title="Anúncios que a coleta viu e que já não abrem: ficam esmaecidos, com fotos e dados">⛔ Incluir fora do ar' + (DADOS.n_fora ? ` (${DADOS.n_fora})` : '') + '</button>' +
-    '<small>Estes se somam ao de cima. Favoritos e encaminhados aparecem sempre, mesmo fora do ar.<br>Encaminhados: abri no site ou entrei em contato.<br>Contatados: WhatsApp ou ligação.</small>';
+    '<small>Estes se somam ao de cima. Favoritos e encaminhados aparecem sempre, mesmo fora do ar.<br>Encaminhados: abri no site ou entrei em contato.<br>Contatados: WhatsApp ou ligação.</small>' +
+    (typeof Camada !== 'undefined' && Camada.tem() ? '<hr><button type="button" class="tog" data-so="cam">▨ Mancha criminal</button>' : '');
   const r = b.getBoundingClientRect();
   m.style.position = 'fixed'; m.style.top = (r.bottom + 6) + 'px';
   m.style.left = Math.max(10, Math.min(r.left, innerWidth - 270)) + 'px';
   m.addEventListener('click', e => {
     const x = e.target.closest('button'); if (!x) return; e.stopPropagation();
     if (x.dataset.vis) st.visao = x.dataset.vis;
+    else if (x.dataset.so === 'cam') { Camada.alternar(); pintarMenuVisao(); return; }
     else if (x.dataset.so === 'fav') st.soFav = !st.soFav;
     else if (x.dataset.so === 'fora') { st.fora = !st.fora; if (st.fora) carregarFora(); }
     else st.soOport = !st.soOport;
     pintarMostrar(); REPINTA.forEach(f => f()); redesenhar();
   });
   document.body.appendChild(m); menuVisao = m; pintarMenuVisao();
+  if (r.bottom + 6 + m.offsetHeight > innerHeight - 8) m.style.top = Math.max(8, innerHeight - 8 - m.offsetHeight) + 'px';
 }
 document.addEventListener('pointerdown', e => { if (menuVisao && !e.target.closest('.at-menu.visao') && !e.target.closest('.tg[data-tg=novos]')) fecharMenuVisao(); });
 pintarMostrar();
