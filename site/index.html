@@ -2754,6 +2754,53 @@ $('#gradeFav').addEventListener('click', e => { const b = e.target.closest('[dat
   const id = b.dataset.desfav, val = Object.assign({}, MEM.favoritos[id], {v: false, t: Date.now()});
   MEM.favoritos[id] = val; LS.set('memoria', MEM); Nuvem.marcacao('favoritos', {[id]: val}); desenharFav(); pintarFavN(); });
 
+/* ---------- posição na lista e nos favoritos: o iPhone recarrega o app ao voltar, e a pessoa continua de onde estava ----------
+   Guarda os primeiros cartões visíveis (e não só os pixels): anúncio novo no topo não tira o lugar. */
+const caixaDe = v => $(v === 'lista' ? '#vistaLista' : '#vistaFav');
+const ordemDe = v => v === 'lista' ? st.ordem : st.favOrdem;
+const posGuardada = {lista: LS.get('pos_lista', null), fav: LS.get('pos_fav', null)};   // lida antes de qualquer desenho
+let posPronta = false, posMexeu = false;
+function posAtual(v){
+  const el = caixaDe(v), topo = el.getBoundingClientRect().top;
+  const cs = [...el.querySelectorAll('article.card[data-cid]')].filter(c => c.getBoundingClientRect().bottom > topo + 60).slice(0, 4)
+    .map(c => ({id: c.dataset.cid, d: Math.round(c.getBoundingClientRect().top - topo)}));
+  return {y: Math.round(el.scrollTop), cs, o: el.dataset.o, t: Date.now()};
+}
+function voltarPara(v, p){
+  if (!p) return;
+  const el = caixaDe(v), outraOrdem = p.o && p.o !== ordemDe(v);   // trocou a ordenação: não persegue o cartão
+  el.dataset.o = ordemDe(v);
+  if (p.y < 40) { el.scrollTop = p.y; return; }
+  // o "visto por último" pula para o começo da lista: não serve de referência
+  const ult = c => { const x = porId(c.id); return x && ehUltimo(x) ? 1 : 0; };
+  for (const c of [...(outraOrdem ? [] : p.cs || [])].sort((a, b) => ult(a) - ult(b))) {
+    if (v === 'lista') { const i = listaAtual.findIndex(x => x.id === c.id); if (i < 0) continue; while (mostrados <= i + 3 && mostrados < listaAtual.length) maisLista(); }
+    const card = el.querySelector(`article.card[data-cid="${CSS.escape(c.id)}"]`); if (!card) continue;
+    el.scrollTop += card.getBoundingClientRect().top - el.getBoundingClientRect().top - c.d;
+    return;
+  }
+  if (v === 'lista') while (mostrados < listaAtual.length && el.scrollHeight - 800 < p.y) maisLista();
+  el.scrollTop = p.y;
+}
+function guardarPos(){
+  const v = st.vista;
+  if (posPronta && (v === 'lista' || v === 'fav') && caixaDe(v).querySelector('article.card')) { caixaDe(v).dataset.o = ordemDe(v); LS.set('pos_' + v, posAtual(v)); }
+}
+let posT = 0;
+for (const v of ['lista', 'fav']) {
+  caixaDe(v).addEventListener('scroll', () => { clearTimeout(posT); posT = setTimeout(guardarPos, 200); }, {passive:true});
+  for (const e of ['touchstart', 'wheel', 'pointerdown']) caixaDe(v).addEventListener(e, () => { posMexeu = true; }, {passive:true});
+}
+window.addEventListener('pagehide', guardarPos);
+document.addEventListener('visibilitychange', () => { if (document.hidden) guardarPos(); });
+// ao abrir: volta ao lugar, e de novo depois que a venda, a Caixa e a conta chegarem (se a pessoa ainda não rolou)
+function restaurarPos(){
+  const v = st.vista, p = posGuardada[v];
+  if (!p || Date.now() - (p.t || 0) > 7 * 864e5) { posPronta = true; return; }
+  const volta = () => { if (!posMexeu && st.vista === v) voltarPara(v, p); };
+  volta(); setTimeout(volta, 1500); setTimeout(() => { volta(); posPronta = true; }, 4500);
+}
+
 /* ================= render geral ================= */
 let visiveis = [];
 let chaveMapa = '', redesenharDepois = false;
@@ -2770,9 +2817,9 @@ function redesenhar(){
   reabrindo = true; mapa.closePopup(); pinoAtivo = null;
   desenharMapa();
   reabrindo = false; if (pino) { pinoQuerido = null; reabrirPino(pino); }
-  if (st.vista === 'fav') { const y = $('#vistaFav').scrollTop; desenharFav(); $('#vistaFav').scrollTop = y; }
+  if (st.vista === 'fav') { const p = posAtual('fav'); desenharFav(); voltarPara('fav', p); }
   pintarFavN();
-  if (st.vista === 'lista') { const y = $('#vistaLista').scrollTop; desenharLista(); while (mostrados < listaAtual.length && $('#vistaLista').scrollHeight - 800 < y) maisLista(); $('#vistaLista').scrollTop = y; }
+  if (st.vista === 'lista') { const p = posAtual('lista'); desenharLista(); voltarPara('lista', p); }
   pintarStatus(); pintarMostrar(); pintarAtalhos(); desenharRuas(); pintarPresets();
   guardarFiltros();
 }
@@ -3978,6 +4025,8 @@ async function iniciar(){
   if (pa) { pinoQuerido = pa; if (st.neg !== 'aluguel') await carregarVenda(); await carregarCaixa(); setTimeout(() => reabrirPino(pa), 300); }
   marcarNaoVistosDoLink();
   Nuvem.iniciar();
+  if (st.vista === 'fav' || st.neg !== 'aluguel') await carregarVenda();
+  restaurarPos();
   setTimeout(() => prepararOffline().catch(() => {}), 6000);
   setInterval(carregarDados, 10 * 60 * 1000);
   // ao voltar para a aba (ex.: depois de disparar a coleta no GitHub), busca os dados de novo
