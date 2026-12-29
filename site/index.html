@@ -3307,15 +3307,21 @@ function abrirMapaJanela(x){
   if (x.aprox) L.circle([x.lat, x.lng], {radius: margemDe(x), color: COR[x.fonte], weight:1.5, fillOpacity:.08}).addTo(miniMapa);
   L.marker([x.lat, x.lng], {icon: icone(x), interactive:false}).addTo(miniMapa);
 }
-// setas do teclado passam as fotos do anúncio ampliado ou do balão aberto no mapa
+// setas do teclado passam as fotos: do anúncio ampliado, do balão aberto no mapa ou, na lista e nos favoritos, do cartão
+// sob o mouse e, sem mouse em cima, do "visto por último" que estiver na tela
+function cartaoDasSetas(){
+  const naTela = c => { const r = c && c.getBoundingClientRect(); return !!r && r.height > 0 && r.bottom > 120 && r.top < innerHeight - 120; };
+  const c = [document.querySelector('.card[data-cid]:hover'), ...document.querySelectorAll('.card.ultimo[data-cid]')].find(naTela);
+  return c && c.querySelector('.carr');
+}
 document.addEventListener('keydown', e => {
   if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const el = document.activeElement;
   if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
   if ($('#videoTela')) return;
-  const carr = document.querySelector('#ampTela .carr') || document.querySelector('.leaflet-popup .carr');
-  if (!carr || carr.querySelectorAll('.trilho img').length < 2) return;
+  const carr = document.querySelector('#ampTela .carr') || document.querySelector('.leaflet-popup .carr') || cartaoDasSetas();
+  if (!carr || !carr.querySelector('.nav')) return;
   e.preventDefault(); e.stopPropagation();
   completarFotos(carr); trocarFoto(carr, e.key === 'ArrowLeft' ? -1 : 1);
 }, true);
