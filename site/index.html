@@ -2065,7 +2065,16 @@ const mapa = L.map('mapa', {zoomControl:false, maxZoom:20, zoomSnap:0.25, double
     else mapa._moveEnd(false);
   }
   const agenda = () => { if (!quadro) quadro = requestAnimationFrame(aplicar); clearTimeout(fimT); fimT = setTimeout(terminar, 160); };
-  const ehMouse = e => e.deltaMode !== 0 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
+  // cada degrau da roda vem como múltiplo de 120 em wheelDeltaY, mesmo com a tela ampliada no Windows (aí o deltaY fica quebrado).
+  // No trackpad do Mac o wheelDeltaY é sempre o triplo do deltaY, e por isso fica de fora.
+  const MAC = /Mac/.test(navigator.platform);
+  const ehMouse = e => {
+    if (e.deltaMode !== 0) return true;
+    if (e.deltaX !== 0 || !e.deltaY) return false;
+    const w = e.wheelDeltaY;
+    if (w === undefined) return Math.abs(e.deltaY) >= 50;
+    return w !== 0 && w % 120 === 0 && !(MAC && Math.abs(w + 3 * e.deltaY) < 1);
+  };
   let rodaZ = null, rodaT = null;
   el.addEventListener('wheel', e => {
     if (e.target.closest('.leaflet-popup, .leaflet-control')) return;   // rolar dentro do balão continua rolando o balão
