@@ -4139,11 +4139,11 @@ def publicar():
         import subprocess
         try:
             for cmd in (["fetch", "-q", "--depth", "1", "origin", "coletor"],
-                        ["checkout", "FETCH_HEAD", "--", "site/index.html", "site/sw.js", "site/camada.bin"]):
+                        ["checkout", "FETCH_HEAD", "--", "site/index.html", "site/sw.js", "site/camada.bin", "site/muse.bin"]):
                 subprocess.run(["git", *cmd], cwd=SITE.parent, check=True, capture_output=True, timeout=120)
         except Exception as e:
             log("Publicação: não consegui reler a página atual:", repr(e)[:200])
-    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json", "camada.bin",
+    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json", "camada.bin", "muse.bin",
                  "sw.js", "manifest.json", "icone-180.png", "icone-192.png", "icone-512.png"):
         if (SITE / nome).exists():
             shutil.copyfile(SITE / nome, PUBLICAR / nome)

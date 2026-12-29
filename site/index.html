@@ -417,6 +417,7 @@ body.com-amp{overflow:hidden}
 .leaflet-control-attribution{background:color-mix(in srgb,var(--bg) 80%,transparent)!important;color:var(--ink3)!important}
 .leaflet-control-attribution a{color:var(--ink2)!important}
 /* mancha criminal: legenda no menu de filtros e no painel */
+#muse{margin:0 0 14px;border:1px solid #8886;border-radius:12px;padding:10px 14px}#muse summary{cursor:pointer;font-weight:700}#muse ul{list-style:none;margin:8px 0 0;padding:0}#muse li{padding:8px 0;border-top:1px solid #8883;overflow-wrap:anywhere}#muse small{opacity:.75}#muse a{color:inherit}
 .cam-escala{display:flex;align-items:center;flex-wrap:wrap;gap:3px 9px;font-size:12px;color:var(--ink2)}
 .cam-escala i{display:inline-block;width:14px;height:5px;border-radius:2px;margin-right:4px;vertical-align:middle}
 .cam-menu{padding:0 12px 8px;max-width:260px;font-size:12px}
@@ -739,6 +740,7 @@ dialog p{font-size:13px;color:var(--ink2)}
           <option value="oport">Mais etiquetas de oportunidade</option>
         </select>
       </div>
+      <details id="muse" hidden open></details>
       <div class="grade" id="grade"></div>
     </div>
     <div class="vista-sites" id="vistaSites"></div>
@@ -970,13 +972,13 @@ const Nuvem = {
   async entrou(u){
     if (this.cancelar) { this.cancelar(); this.cancelar = null; }
     this.user = u;
-    if (!u) { Camada.fechar(); this.marcar('', 'Entrar'); return; }
+    if (!u) { Camada.fechar(); Muse.fechar(); this.marcar('', 'Entrar'); return; }
     this.marcar('', 'sincronizando…', u.photoURL);
     try {
       const snap = await this.ref.get();
       // chegou aqui: é a conta que pode ler a memória. A chave da camada mora nela
       const nova = localStorage.getItem('camadaChaveNova'), chave = nova || (snap.exists && snap.data().camadaChave);
-      if (chave) Camada.abrir(chave);
+      if (chave) { Camada.abrir(chave); Muse.abrir(chave); }
       if (nova && snap.exists) this.ref.set({camadaChave: nova}, {merge:true}).then(() => localStorage.removeItem('camadaChaveNova')).catch(() => {});
       if (!snap.exists) {
         // primeira vez: leva o que já estava marcado neste aparelho
@@ -2270,6 +2272,28 @@ const Camada = (() => {
       } catch (e) { console.warn('camada', e); }
     },
     fechar(){ dados = trechos = null; mostrar(); },
+  };
+})();
+// achados do Muse (Instagram e Facebook): arquivo cifrado com a mesma chave, que só a conta dona lê. Não têm ponto no mapa.
+const Muse = (() => {
+  const bytes = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const item = i => `<li><b>${esc(i.titulo || 'Sem título')}</b><div>${esc(i.resumo || '')}</div>
+    <small>${i.data ? 'achado em ' + esc(new Date(i.data).toLocaleDateString('pt-BR')) : ''}${/^https?:\/\//i.test(i.link || '') ? ` · <a href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>` : ''}</small></li>`;
+  function mostrar(itens){
+    const el = $('#muse'); el.hidden = !itens.length;
+    el.innerHTML = itens.length ? `<summary>Achados do Muse no Instagram e Facebook (${itens.length})</summary><ul>${itens.map(item).join('')}</ul>` : '';
+  }
+  return {
+    async abrir(chave){
+      try {
+        const r = await fetch('muse.bin', {cache:'no-cache'}); if (!r.ok) return;
+        const b = new Uint8Array(await r.arrayBuffer());
+        const k = await crypto.subtle.importKey('raw', bytes(chave), 'AES-GCM', false, ['decrypt']);
+        const gz = await crypto.subtle.decrypt({name:'AES-GCM', iv:b.slice(0, 12)}, k, b.slice(12));
+        mostrar(JSON.parse(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text()));
+      } catch (e) { console.warn('muse', e); }
+    },
+    fechar(){ mostrar([]); },
   };
 })();
 // agrupamento do Leaflet.markercluster: agrupa o que está próximo em qualquer zoom;
