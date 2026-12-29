@@ -749,6 +749,7 @@ dialog p{font-size:13px;color:var(--ink2)}
         <div class="chips" id="favOrdem"><button data-v="fav">Favoritado por último</button><button data-v="barato">Menor preço</button><button data-v="caro">Maior preço</button></div>
         <div class="chips" id="favNeg"><button data-v="todos">Aluguel e venda</button><button data-v="aluguel">Aluguel</button><button data-v="venda">Venda</button></div>
         <div class="chips" id="favCont"><button data-v="todos">Todos</button><button data-v="nao">Ainda não contatei</button><button data-v="sim">Já contatei</button></div>
+        <div class="chips" id="favAr"><button type="button" title="Esconde os favoritos que saíram do ar">Só no ar</button></div>
       </div>
       <div class="grade" id="gradeFav"></div>
     </div>
@@ -2723,8 +2724,9 @@ function desenharFav(){
   const total = L.filter(x => ok(neg(x))).length + sumidos.filter(o => ok(o.sumido.neg)).length;
   // contatado = toquei em WhatsApp ou Ligar; só ter aberto o anúncio não conta
   const okCont = id => st.favCont === 'todos' || (acaoDe(id).n === 2) === (st.favCont === 'sim');
-  let itens = L.filter(x => ok(neg(x)) && okCont(x) && casaBusca(x)).map(x => ({x, t: quandoFav(x), v: valor(x) || 0}))
-    .concat(sumidos.filter(o => ok(o.sumido.neg) && okCont({id:o.id}) && casaSumido(o)).map(o => ({o, t: o.t, v: o.sumido.p || 0})));
+  const okAr = x => !st.favAr || !x.fora;
+  let itens = L.filter(x => ok(neg(x)) && okAr(x) && okCont(x) && casaBusca(x)).map(x => ({x, t: quandoFav(x), v: valor(x) || 0}))
+    .concat(sumidos.filter(o => !st.favAr && ok(o.sumido.neg) && okCont({id:o.id}) && casaSumido(o)).map(o => ({o, t: o.t, v: o.sumido.p || 0})));
   itens.sort(st.favOrdem === 'barato' ? (a, b) => a.v - b.v : st.favOrdem === 'caro' ? (a, b) => b.v - a.v : (a, b) => b.t - a.t);
   const nS = itens.filter(i => i.o || (i.x && i.x.fora)).length;
   $('#contFav').innerHTML = esc((consulta.length ? `${itens.length.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')} favoritos com a busca “${(st.busca || '').trim()}”` : `${itens.length.toLocaleString('pt-BR')} favoritos`) + (nS ? ` · ${nS} ${nS > 1 ? 'saíram' : 'saiu'} do ar` : '') + (st.favNeg !== 'aluguel' && !VENDA_L ? ' · carregando a venda…' : ''))
@@ -2732,17 +2734,18 @@ function desenharFav(){
   document.querySelectorAll('#favOrdem button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favOrdem));
   document.querySelectorAll('#favNeg button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favNeg));
   document.querySelectorAll('#favCont button').forEach(b => b.classList.toggle('on', b.dataset.v === st.favCont));
+  $('#favAr button').classList.toggle('on', !!st.favAr);
   $('#gradeFav').dataset.col = st.colunas || 3;
   const htmlFav = i => i.x
     ? card(i.x).replace('<div class="info">', `<div class="info"><div class="quandofav">★ favoritado ${i.t ? quando(new Date(i.t).toISOString()) : ''}</div>`)
     : cardFavSumido(i.o);
-  const k = [st.favOrdem, st.favNeg, st.favCont, st.colunas, itens.map(i => i.x ? i.x.id : i.o.id).join()].join('|');
+  const k = [st.favOrdem, st.favNeg, st.favCont, !!st.favAr, st.colunas, itens.map(i => i.x ? i.x.id : i.o.id).join()].join('|');
   if (k === chaveFav && itens.length && $('#gradeFav .card')) {   // os mesmos favoritos: só atualiza os cartões
     const por = new Map(itens.map(i => [i.x ? i.x.id : i.o.id, i]));
     atualizarCards($('#gradeFav'), id => por.has(id) ? htmlFav(por.get(id)) : '');
   } else {
     chaveFav = k;
-    $('#gradeFav').innerHTML = itens.length ? itens.map(htmlFav).join('') : consulta.length && total ? '<div class="vazio">Nenhum favorito casa com a busca.</div>' : st.favCont !== 'todos' && total ? '<div class="vazio">Nenhum favorito nesse filtro.</div>' : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
+    $('#gradeFav').innerHTML = itens.length ? itens.map(htmlFav).join('') : consulta.length && total ? '<div class="vazio">Nenhum favorito casa com a busca.</div>' : (st.favCont !== 'todos' || st.favAr) && total ? '<div class="vazio">Nenhum favorito nesse filtro.</div>' : '<div class="vazio">Você ainda não favoritou nenhum anúncio. Toque na estrela de um anúncio para ele aparecer aqui.</div>';
   }
   pintarFavN();
 }
@@ -2758,6 +2761,7 @@ function cardFavSumido(o){
 $('#contFav').addEventListener('click', e => { if (!e.target.closest('#favLimpa')) return; st.busca = ''; lerBusca(); pintarBusca(); redesenhar(); });
 $('#favOrdem').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favOrdem = b.dataset.v; guardarFiltros(); desenharFav(); });
 $('#favNeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favNeg = b.dataset.v; guardarFiltros(); if (st.favNeg !== 'aluguel') carregarVenda(); desenharFav(); });
+$('#favAr').addEventListener('click', e => { if (!e.target.closest('button')) return; st.favAr = !st.favAr; guardarFiltros(); desenharFav(); });
 $('#favCont').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.favCont = b.dataset.v; guardarFiltros(); desenharFav(); });
 $('#gradeFav').addEventListener('click', e => { const b = e.target.closest('[data-desfav]'); if (!b) return;
   const id = b.dataset.desfav, val = Object.assign({}, MEM.favoritos[id], {v: false, t: Date.now()});

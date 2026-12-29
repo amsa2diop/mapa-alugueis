@@ -3411,26 +3411,57 @@ _NAO_RUA = {"para", "de", "do", "da", "dos", "das", "com", "sem", "e", "que", "e
 _TIPO_TXT = r"(rua|r\.|avenida|av\.?|travessa|trav\.?|tv\.?|pra[çc]a|p[çc]a\.?|estrada|estr\.?|largo|alameda|al\.|ladeira|boulevard)"
 # "próximo à Rua X", "a 2 quadras da Rua X", "esquina com a Rua X": é outra rua, não a do imóvel
 _PERTO_TXT = re.compile(r"(pr[oó]xim[oa]s?|perto|esquina|ao lado|entre|paralela|transversal|travessa d[ae]|vizinh[oa]|"
-                        r"quadras?|passos|metros|\d+\s*m\b|minutos?|min\b|acesso|sa[ií]da|vista|fundos|frente para|junto|al[eé]m|metr[oô]|esta[çc][aã]o|shopping)\W+(?:[\w-]+\W+){0,3}$", re.I)
+                        r"quadras?|passos|metros|\d+\s*m\b|minutos?|min\b|acesso|sa[ií]da|vista|fundos|frente para|junto|juntinho|colad[oa]|defronte|em frente|al[eé]m|metr[oô]|esta[çc][aã]o|shopping)\W+(?:[\w-]+\W+){0,3}$", re.I)
+
+# o texto diz que o imóvel fica ali: "situado na", "localizado em", "a uma quadra da praia, na"
+_AQUI_FORTE = re.compile(r"(\b(situad[oa]|localizad[oa]|sit[oa]|fica(ndo)?)\s+(na|à|em)|quadras?\s+da\s+praia,?\s+na)\s+$", re.I)
+_AQUI = re.compile(r"\b(apartamento|apto|ap|casa|im[oó]vel|cobertura|kitnet|studio|conjugado)\b[^.!?\n]{0,45}?\b(na|à)\s+$", re.I)
+
+def _mesma_rua(a, b):
+    """Mesma rua apesar da grafia: "Morais"/"Moraes", "Boa Ventura"/"Boaventura", nome cortado ou sem título."""
+    import difflib
+    def limpo(n):   # sem número, complemento e título
+        p = re.split(r"\s\d", n)[0].split()
+        return "".join([w for w in p if w not in _TITULOS_RUA] or p)
+    a, b = limpo(a), limpo(b)
+    return bool(a and b) and (a.startswith(b) or b.startswith(a) or difflib.SequenceMatcher(None, a, b).ratio() >= 0.8)
+
+
+def _cita_rua(textos, atual):
+    """O texto também cita a rua que a fonte informou (mesmo com grafia que o mapa não tem, ex.: "Ladislau Neto/Netto")."""
+    n = len(atual.split())
+    for txt in textos:
+        for m in re.finditer(rf"\b{_TIPO_TXT}\s+([^\n,;:()!?/|•*]{{3,80}})", txt, re.I):
+            p = re.findall(r"[\wÀ-ú'’]+", m.group(2))
+            if any(_mesma_rua(_nome_rua("rua " + " ".join(p[:k])), atual) for k in (n, n + 1, n + 2) if p[:k] and len(p) >= n):
+                return True
+    return False
 
 def ruas_do_texto(lista, ruas=None):
-    """A rua escrita no título ou na descrição vale mais que o endereço do CEP (a OLX põe o endereço do CEP, que às vezes é
+    """A rua escrita no título ou na descrição vale mais que o endereço da fonte (a OLX põe o endereço do CEP, que às vezes é
     de outra rua). Acha "Rua/Av./Travessa ..." no texto, corta o nome pelo que existe no OpenStreetMap perto do ponto
     (até 3 km) e, se for outra rua, troca o endereço; corrigir_ruas leva o ponto para essa rua depois.
-    Vale para a OLX e para quem não tem rua; ignora rua citada como referência ("próximo à", "a 2 quadras da")."""
+    Na OLX e em quem não tem rua, basta a citação não ser referência ("próximo à", "a 2 quadras da"). Nas outras fontes, que
+    mandam o endereço, o texto precisa dizer que o imóvel fica ali ("situado na", "apartamento na") e praça não troca rua."""
     ruas = ruas if ruas is not None else _ruas_osm()
     if not ruas:
         return 0
     ruas = _indice_ruas(ruas)
     trocados = 0
     for it in lista:
-        if it.get("fonte") != "OLX" and (it.get("endereco") or "").strip():
-            continue
+        tem = it.get("fonte") != "OLX" and bool((it.get("endereco") or "").strip())
         atual = _nome_rua(it.get("endereco") or "")
         achou = None
-        for txt in (it.get("titulo") or "", (it.get("descricao") or "")[:2000]):
+        textos = (it.get("titulo") or "", (it.get("descricao") or "")[:2000])
+        if tem and atual and _cita_rua(textos, atual):
+            continue
+        for txt in textos:
             for m in re.finditer(rf"\b{_TIPO_TXT}\s+([^\n,;:()!?/|•*]{{3,80}})", txt, re.I):
-                if _PERTO_TXT.search(txt[max(0, m.start() - 45):m.start()]):
+                antes = txt[max(0, m.start() - 70):m.start()]
+                forte = _AQUI_FORTE.search(antes)
+                if not forte and _PERTO_TXT.search(antes[-45:]):
+                    continue
+                if tem and (not (forte or _AQUI.search(antes)) or m.group(1).lower().startswith(("pra", "pç", "pc", "largo"))):
                     continue
                 pal = []
                 for w in re.findall(r"[\wÀ-ú'’.-]+|[-–—|]", m.group(2)):
@@ -3446,13 +3477,14 @@ def ruas_do_texto(lista, ruas=None):
                         continue
                     if it.get("lat") is not None and _perto_da_rua(it["lat"], it["lng"], ruas[nome])[0] > 3000:
                         continue
+                    while k > 1 and pal[k - 1].lower() in _NAO_RUA: k -= 1   # "Rua Riachuelo e ..."
                     achou = (m.group(1), " ".join(pal[:k]), nome)
                     break
                 if achou:
                     break
             if achou:
                 break
-        if not achou or _sem_titulo(achou[2]) == _sem_titulo(atual):   # a mesma rua, com ou sem o título
+        if not achou or _mesma_rua(achou[2], atual):
             continue
         t0 = re.sub(r"[^a-z]", "", sem_acento(achou[0]).lower())
         tipo = "largo" if t0 == "largo" else "boulevard" if t0 == "boulevard" else _TIPOS_RUA.get(t0, "rua")
