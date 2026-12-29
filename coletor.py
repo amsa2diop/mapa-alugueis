@@ -3374,6 +3374,25 @@ def _ruas_osm(t=None):
         return ruas
     return d.get("ruas") or {}
 
+_TITULOS_RUA = {"jornalista", "professor", "professora", "general", "coronel", "comendador", "desembargador", "engenheiro", "senador",
+                "deputado", "marechal", "almirante", "presidente", "visconde", "barao", "baronesa", "marques", "conde", "condessa",
+                "capitao", "tenente", "major", "ministro", "vereador", "padre", "frei", "monsenhor", "dom", "dona", "prefeito",
+                "governador", "maestro", "embaixador", "brigadeiro", "conselheiro", "escritor", "poeta", "min", "minst"}
+
+def _sem_titulo(nome):
+    """"jornalista irineu marinho" -> "irineu marinho": o anúncio costuma omitir o título. Sobram pelo menos 2 palavras."""
+    p = nome.split()
+    while len(p) > 2 and p[0] in _TITULOS_RUA: p = p[1:]
+    return " ".join(p)
+
+def _indice_ruas(ruas):
+    """As ruas também pelo nome sem título, juntando os traçados (vale a mais perto do ponto do anúncio)."""
+    idx = dict(ruas)
+    for n, linhas in ruas.items():
+        curto = _sem_titulo(n)
+        if curto != n: idx[curto] = idx.get(curto, []) + linhas
+    return idx
+
 def _perto_da_rua(lat, lng, linhas):
     """Distância (m) do ponto até a rua e o ponto da rua mais próximo."""
     import math
@@ -3402,6 +3421,7 @@ def ruas_do_texto(lista, ruas=None):
     ruas = ruas if ruas is not None else _ruas_osm()
     if not ruas:
         return 0
+    ruas = _indice_ruas(ruas)
     trocados = 0
     for it in lista:
         if it.get("fonte") != "OLX" and (it.get("endereco") or "").strip():
@@ -3421,6 +3441,7 @@ def ruas_do_texto(lista, ruas=None):
                     continue
                 for k in range(len(pal), 0, -1):   # o nome mais longo que existe no mapa
                     nome = _nome_rua(f"{m.group(1)} {' '.join(pal[:k])}")
+                    if nome not in ruas: nome = _sem_titulo(nome)
                     if len(nome) < 4 or nome not in ruas:
                         continue
                     if it.get("lat") is not None and _perto_da_rua(it["lat"], it["lng"], ruas[nome])[0] > 3000:
@@ -3431,7 +3452,7 @@ def ruas_do_texto(lista, ruas=None):
                     break
             if achou:
                 break
-        if not achou or achou[2] == atual:
+        if not achou or _sem_titulo(achou[2]) == _sem_titulo(atual):   # a mesma rua, com ou sem o título
             continue
         t0 = re.sub(r"[^a-z]", "", sem_acento(achou[0]).lower())
         tipo = "largo" if t0 == "largo" else "boulevard" if t0 == "boulevard" else _TIPOS_RUA.get(t0, "rua")
@@ -3450,6 +3471,7 @@ def corrigir_ruas(itens, limite=None):
     ruas = _ruas_osm()
     if not ruas:
         return
+    ruas = _indice_ruas(ruas)
     nomes, achar = list(ruas), {}
     movidos = sem_rua = 0
     for it in itens:
@@ -3459,6 +3481,7 @@ def corrigir_ruas(itens, limite=None):
         n = _nome_rua(end)
         if len(n) < 4:
             continue
+        if n not in ruas: n = _sem_titulo(n)
         if n not in achar:   # nome igual; senão parecido (grafia, acento, "Lopes/López"); senão o começo do nome
             c = [n] if n in ruas else difflib.get_close_matches(n, nomes, 4, 0.86)
             if not c and len(n.split()) >= 2:
