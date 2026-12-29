@@ -3530,7 +3530,7 @@ def corrigir_ruas(itens, limite=None):
 
 # Aba Sites: para os links cujos anúncios a coleta também lê, conta o que apareceu depois da última visita da pessoa.
 # A página compara a data em que a coleta viu cada anúncio pela 1ª vez com o horário em que ela abriu o link.
-# Mesmo filtro base dos links: apartamento, 2+ quartos, 65 m²+, condomínio até 1.000, venda até 400 mil, aluguel+cond. até 3.000.
+# Mesmo filtro base dos links: apartamento, 2+ quartos, 65 m²+, condomínio até 1.000, venda até 450 mil, aluguel+cond. até 3.200.
 REGRAS_SITES = {
     "olx-inga-venda": {"fonte": "OLX", "neg": "venda", "bairros": ["inga"]},
     "olx-inga-aluguel": {"fonte": "OLX", "neg": "aluguel", "bairros": ["inga"]},
@@ -3568,8 +3568,8 @@ def novos_por_link(alugueis, vendas):
         if (v.get("quartos") or 0) < 2: return False
         if v.get("area") and v["area"] < 65: return False
         if (v.get("condominio") or 0) > 1000: return False
-        if neg == "venda": return 0 < (v.get("preco") or 0) <= 400000
-        return 0 < (v.get("total") or 0) <= 3000
+        if neg == "venda": return 0 < (v.get("preco") or 0) <= 450000
+        return 0 < (v.get("total") or 0) <= 3200
     def casa(v, r):
         fontes = {v.get("fonte")} | {t.get("fonte") for t in v.get("tambem") or []}
         quem = {v.get("anunciante")} | {t.get("quem") for t in v.get("tambem") or []}
