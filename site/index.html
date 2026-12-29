@@ -826,7 +826,7 @@ const st0 = LS.get('filtros3', {}); if (st0.fontes && !st0.fontesV2) { st0.fonte
 // fonte nova (Loft) entra ligada para quem já tinha filtros salvos
 function fontesNovas(o){ if (o && o.fontes && !o.fontesV3) { o.fontes = [...new Set([...o.fontes, 'Loft'])]; o.fontesV3 = 1; } return o; }
 fontesNovas(st0); LS.set('filtros3', st0);
-const st = Object.assign({faixas:{total:[0,3200], aluguel:[0,15000], condominio:[0,4000], area:[40,300]}, area:40, quartos:0, novo:0, soFav:false, visao:'todos', agOff:[], ocultos:'esconder', fontes:FONTES.slice(), perim:true, colunas:3, ordem:'novo', vista:'mapa', tipo:'todos', endereco:'todos'}, LS.get('filtros3', {}));
+const st = Object.assign({faixas:{total:[0,15000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]}, area:40, quartos:0, novo:0, soFav:false, visao:'todos', agOff:[], ocultos:'esconder', fontes:FONTES.slice(), perim:true, colunas:3, ordem:'novo', vista:'mapa', tipo:'todos', endereco:'todos'}, LS.get('filtros3', {}));
 if (st.vista === 'sem') { st.vista = 'lista'; st.endereco = 'sem'; }
 if (!['novo', 'total', 'm2', 'area', 'desconto', 'oport'].includes(st.ordem)) st.ordem = 'novo';
 if (st.mostrar !== undefined) { st.soFav = st.mostrar === 'fav'; delete st.mostrar; }
@@ -837,7 +837,7 @@ if (st.soNovos) st.visao = 'nao'; delete st.soNovos; st.visao ||= 'todos'; st.ag
 // vistos (todos/não vistos/vistos), só favoritos e só oportunidades se combinam; antes era uma opção só
 if (st.visao === 'fav') { st.soFav = true; st.visao = 'todos'; } if (st.visao === 'oport') { st.soOport = true; st.visao = 'todos'; }
 st.soFav = !!st.soFav; st.soOport = !!st.soOport;
-if (!st.faixas) st.faixas = {total:[0,3200], aluguel:[0,15000], condominio:[0,4000], area:[40,300]};
+if (!st.faixas) st.faixas = {total:[0,15000], aluguel:[0,15000], condominio:[0,4000], area:[40,300]};
 if (typeof st.total === 'number') { st.faixas.total[1] = st.total; delete st.total; }
 // o teto padrão do aluguel subiu para 3.200: quem estava no padrão antigo passa uma vez para o novo (filtros salvos não mudam)
 if (!st.teto3200) { if (st.faixas.total && st.faixas.total[1] === 3000) st.faixas.total[1] = 3200; if (st.faixas.preco && st.faixas.preco[1] === 400000) st.faixas.preco[1] = 450000; st.teto3200 = true; }
