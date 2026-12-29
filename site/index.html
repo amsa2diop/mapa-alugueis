@@ -2851,10 +2851,10 @@ function trocarVista(v){
   guardarFiltros();
 }
 /* ---------- aba Sites: busca manual no que a coleta não alcança (lista conferida em 02/12/2026) ---------- */
-// Filtro base: Tijuca ou Ingá/São Domingos · apartamento · 2+ quartos · 65 m²+ · condomínio até R$ 1.000 ·
+// Filtro base: Tijuca ou Ingá/São Domingos · apartamento · 2+ quartos · 65 m²+ · condomínio até R$ 800 ·
 // venda até R$ 450 mil ou aluguel (com condomínio) até R$ 3.200 · do mais recente ao mais antigo.
 // Cada site recebe o que sabe filtrar pelo endereço; o resto fica por conta da página dele.
-const BASE_FILTRO = 'Tijuca (ou o bairro do Rio escolhido abaixo) ou Ingá/São Domingos · apartamento · 2+ quartos · 65 m²+ · condomínio até R$ 1.000 · venda até R$ 450 mil ou aluguel até R$ 3.200 · mais recentes primeiro';
+const BASE_FILTRO = 'Tijuca (ou o bairro do Rio escolhido abaixo) ou Ingá/São Domingos · apartamento · 2+ quartos · 65 m²+ · condomínio até R$ 800 · venda até R$ 450 mil ou aluguel até R$ 3.200 · mais recentes primeiro';
 const VEND = neg => neg === 'venda';
 // bairro do Rio nos links (escolha no topo da aba; vale só neste aparelho). Onde o site não tem o bairro, o link continua na Tijuca.
 // midas: caminho nas imobiliárias Midas; lopes: caminho na Lopes; olx: endereço no OLX; iw: nome no Imovelweb; tag: hashtag
@@ -2875,7 +2875,7 @@ function resolverLink([t, u, r]){
   return [t.replace('{B}', b.nome).replace('{T}', b.tag), url, r && b.k !== 'tijuca' ? r + '@' + b.k : r];
 }
 // sites da plataforma Midas (mesma busca, mesmos parâmetros); só o Rio
-const MIDAS_URL = (dom, neg, b = BAIRROS_LINK[0]) => `https://www.${dom}/imoveis/${VEND(neg) ? 'venda' : 'aluguel'}/apartamento/rj/rio-de-janeiro/${b.midas}#/?tipoNegocio=${VEND(neg) ? 'VA,VL' : 'AA'}&n=1&uf=rj&mb=s&slug=0&page=1&quartos=2,3,4,5&areautil=65,0&valor=0,${VEND(neg) ? 450000 : 3200}&valorCondominio=0,1000&ordem=dataPublicacao-DESC`;
+const MIDAS_URL = (dom, neg, b = BAIRROS_LINK[0]) => `https://www.${dom}/imoveis/${VEND(neg) ? 'venda' : 'aluguel'}/apartamento/rj/rio-de-janeiro/${b.midas}#/?tipoNegocio=${VEND(neg) ? 'VA,VL' : 'AA'}&n=1&uf=rj&mb=s&slug=0&page=1&quartos=2,3,4,5&areautil=65,0&valor=0,${VEND(neg) ? 450000 : 3200}&valorCondominio=0,800&ordem=dataPublicacao-DESC`;
 const OLX_URL = (neg, onde) => `https://www.olx.com.br/imoveis/${neg}/apartamentos/estado-rj/${onde}${onde.includes('?') ? '&' : '?'}pe=${VEND(neg) ? 450000 : 3200}&ros=2&ss=65&sf=1`;
 // Imovelweb aceita vários bairros no mesmo endereço; 65 m² úteis e mais recentes também vão no link
 const IW_URL = (neg, b = BAIRROS_LINK[0]) => b.iw && `https://www.imovelweb.com.br/apartamentos-${neg}-inga-niteroi-sao-domingos-niteroi-${b.iw}-rio-de-janeiro-mais-de-2-quartos-mais-65-m2-util-menos-${VEND(neg) ? 450000 : 3200}-reales-ordem-publicado-maior.html`;
@@ -2918,7 +2918,7 @@ const SITES_MANUAIS = [
     {nome:'Notini', nota:'Só venda: Tijuca, Grajaú, Maracanã, Andaraí e arredores. A coleta só pega os anúncios novos (você já viu os que estavam no ar em 16/12). O link abre com os mais recentes; o número conta o que a coleta viu depois da sua última visita.', links:[['Comprar · Rio', 'https://notini.com.br/imoveis/a-venda?ordernar-por=mais-recentes', 'notini-venda'], ['Comprar · Tijuca', 'https://notini.com.br/imoveis/a-venda/rio-de-janeiro-rj/tijuca']]},
   ]},
   {titulo:'Imobiliárias do Rio fora da coleta', nota:'Links já com o filtro base onde o site aceita (a nota de cada um diz o que falta). Real Up e Privilégio fecham os dados a robôs; APSA e Coutinho só abrem no navegador.', itens:[
-    {nome:'Privilégio Imóveis', nota:'Tijuca e Zona Sul. Abre com Tijuca, apartamento, 2+ quartos, 65 m², até 450 mil, condomínio até 1.000 e mais recentes. O aluguel do site foi para outra empresa (Cazia).', links:[['Comprar · Tijuca', 'https://privilegioimoveis.com.br/imoveis?bedrooms=2&priceMax=450000&condominioMax=1000&areaMin=65&bairro_codigo=23&location_label=Tijuca&tipo_footer=apartamento&ordenar=recentes']]},
+    {nome:'Privilégio Imóveis', nota:'Tijuca e Zona Sul. Abre com Tijuca, apartamento, 2+ quartos, 65 m², até 450 mil, condomínio até 800 e mais recentes. O aluguel do site foi para outra empresa (Cazia).', links:[['Comprar · Tijuca', 'https://privilegioimoveis.com.br/imoveis?bedrooms=2&priceMax=450000&condominioMax=800&areaMin=65&bairro_codigo=23&location_label=Tijuca&tipo_footer=apartamento&ordenar=recentes']]},
     {nome:'APSA', nota:'Administradora forte em aluguel na Tijuca e na Zona Sul. A busca não vai para o link.', links:[['Alugar', 'https://apsa.com.br/aluguel/']]},
     {nome:'Coutinho Imóveis', nota:'Site antigo, sem filtro no link.', links:[['Abrir site', 'https://www.coutinhoimoveis.com.br/']]},
     {nome:'Real Up', nota:'Zona Sul. Sem filtro no link.', links:[['Abrir site', 'https://realup.com.br/']]},
