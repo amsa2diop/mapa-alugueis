@@ -3408,8 +3408,23 @@ const porId = id => DADOS.anuncios.find(x => x.id === id) || (FORA_L && FORA_L.f
 // fotos: trilho horizontal que acompanha o dedo/mouse e desliza suave até a próxima
 function carregarVizinhas(carr, i){
   const imgs = carr.querySelectorAll('.trilho img');
-  for (const k of [i - 1, i, i + 1, i + 2]) { const im = imgs[k]; if (im && im.dataset.src) { im.src = im.dataset.src; delete im.dataset.src; } }
+  for (const k of [i - 1, i, i + 1, i + 2, i + 3]) { const im = imgs[k]; if (im && im.dataset.src) { im.src = im.dataset.src; delete im.dataset.src; } }
 }
+/* anúncio parado na tela: já busca os endereços das fotos que faltam e baixa as próximas, antes de a pessoa passar.
+   Quem só rola por cima não baixa nada */
+const olharFotos = new IntersectionObserver(es => es.forEach(e => {
+  const c = e.target; clearTimeout(c._adiantar);
+  if (e.isIntersecting) c._adiantar = setTimeout(async () => {
+    olharFotos.unobserve(c);
+    await completarFotos(c);
+    carregarVizinhas(c, +c.dataset.i || 0);
+  }, 350);
+}), {threshold: 0.3});
+let olharT = 0;
+new MutationObserver(() => {
+  clearTimeout(olharT);
+  olharT = setTimeout(() => document.querySelectorAll('.carr[data-id]:not([data-olhado])').forEach(c => { c.dataset.olhado = '1'; olharFotos.observe(c); }), 150);
+}).observe(document.body, {childList: true, subtree: true});
 function irPara(carr, i, animar = true){
   const n = carr.querySelectorAll('.trilho img').length; if (!n) return;
   i = Math.max(0, Math.min(n - 1, i));
