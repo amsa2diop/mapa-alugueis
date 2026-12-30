@@ -1389,7 +1389,7 @@ function cxNota(x){
 function leilaoInfo(x, aberto){
   const dia = x.data_leilao ? x.data_leilao.split('-').reverse().join('/') : '?';
   const link = (u, t) => /^https:\/\//i.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-a="abrir" data-id="${esc(x.id)}">${t} ↗</a>` : '';
-  return `<div class="cx-info"><b>Leilão ${esc((x.modalidade || '').toLowerCase())} em ${dia}</b>${x.anunciante ? ' · ' + esc(x.anunciante) : ''}<br>${x.avaliacao ? 'Avaliado em ' + brl(x.avaliacao) + (x.desconto ? ` (lance ${x.desconto}% abaixo)` : '') : 'Sem avaliação informada'}
+  return `<div class="cx-info"><b>Leilão ${esc((x.modalidade || '').toLowerCase())} em ${dia}</b>${x.anunciante ? ' · ' + esc(x.anunciante) : ''}<br>${x.avaliacao ? 'Avaliado em ' + brl(x.avaliacao) + (x.desconto ? ` (lance ${x.desconto}% abaixo)` : '') : 'Sem avaliação informada'}${x.lance2 ? `<br>Sem lance nesse dia, 2ª chamada em ${x.data2.split('-').reverse().join('/')} por ${brl(x.lance2)}` : ''}
     <details${aberto ? ' open' : ''}><summary>O que conferir antes</summary><ul class="cx-rot"><li>O preço é o lance mínimo. Some a comissão do leiloeiro (em geral 5%), o imposto de transmissão (ITBI), o cartório, a assessoria e a reforma.</li>
       <li>Leia o edital e a matrícula. Veja se está ocupado e quanto há de condomínio atrasado.</li><li>O lance é um compromisso: quem desiste paga multa.</li></ul></details>
     ${link(x.edital, 'Edital')} ${link(x.url, 'Ficha na Cataldo Siston')}</div>`;

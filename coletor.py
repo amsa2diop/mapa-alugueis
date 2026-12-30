@@ -3998,6 +3998,9 @@ def gerar_leilao(perim, t):
              "fotos": [i["imagem"]] if str(i.get("imagem") or "").startswith("http") else None,
              "edital": i.get("url_edital") if str(i.get("url_edital") or "").startswith("http") else None,
              "primeiro": str(i.get("created_at") or iso(t))[:19] + "+00:00", "inicial": True}
+        dt2, v2 = datas[1]
+        if dt2 > prox[0] and v2 and v2 < prox[1]:   # a 2ª praça costuma sair bem mais barata
+            e.update(data2=dt2, lance2=v2)
         saida.append({k: x for k, x in e.items() if x not in (None, "")})
     salvar(GEOCACHE, cache)
     (SITE / "leilao.json").write_text(json.dumps({"gerado": iso(t), "lido": d.get("lido", ""), "anuncios": saida},
