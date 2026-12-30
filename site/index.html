@@ -1392,7 +1392,7 @@ function cxNota(x){
 function leilaoInfo(x, aberto){
   const dia = x.data_leilao ? x.data_leilao.split('-').reverse().join('/') : '?';
   const link = (u, t) => /^https:\/\//i.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-a="abrir" data-id="${esc(x.id)}">${t} ↗</a>` : '';
-  return `<div class="cx-info"><b>Leilão ${esc((x.modalidade || '').toLowerCase())} em ${dia}</b>${x.anunciante ? ' · ' + esc(x.anunciante) : ''}<br>${x.avaliacao ? 'Avaliado em ' + brl(x.avaliacao) + (x.desconto ? ` (lance ${x.desconto}% abaixo)` : '') : 'Sem avaliação informada'}${x.lance2 ? `<br>Sem lance nesse dia, 2ª chamada em ${x.data2.split('-').reverse().join('/')} por ${brl(x.lance2)}` : ''}
+  return `<div class="cx-info">${x.parte ? `<b style="color:#e03131">Atenção: o leilão é de só ${esc(x.parte)} do imóvel, não dele inteiro</b><br>` : ''}<b>Leilão ${esc((x.modalidade || '').toLowerCase())} em ${dia}</b>${x.anunciante ? ' · ' + esc(x.anunciante) : ''}<br>${x.avaliacao ? 'Avaliado em ' + brl(x.avaliacao) + (x.desconto ? ` (lance ${x.desconto}% abaixo)` : '') : 'Sem avaliação informada'}${x.lance2 ? `<br>Sem lance nesse dia, 2ª chamada em ${x.data2.split('-').reverse().join('/')} por ${brl(x.lance2)}` : ''}
     <details${aberto ? ' open' : ''}><summary>O que conferir antes</summary><ul class="cx-rot"><li>O preço é o lance mínimo. Some a comissão do leiloeiro (em geral 5%), o imposto de transmissão (ITBI), o cartório, a assessoria e a reforma.</li>
       <li>Leia o edital e a matrícula. Veja se está ocupado e quanto há de condomínio atrasado.</li><li>O lance é um compromisso: quem desiste paga multa.</li></ul></details>
     ${link(x.edital, 'Edital')} ${link(x.url, 'Ficha na Cataldo Siston')}</div>`;
@@ -2380,6 +2380,7 @@ function iconeGrupo(n){
   return L.divIcon({className:'', html:`<div class="clu num" style="width:${s}px;height:${s}px">${n}</div>`, iconSize:[s,s], iconAnchor:[s/2,s/2]});
 }
 function desenharMapa(){
+  if (st.vista !== 'mapa') return;   // montar milhares de pinos trava a tela; o mapa é refeito ao abrir a aba
   if (pinoSolto) { pinoSolto.remove(); pinoSolto = null; }
   camadaPinos.clearLayers(); marcadores.clear();
   camadaPinos.addLayers(visiveis.filter(x => x.lat != null).map(x => {
@@ -4012,41 +4013,69 @@ let VENDA_L = null, VENDA_CARREGANDO = null;
 function carregarVenda(){
   if (VENDA_L || VENDA_CARREGANDO) return VENDA_CARREGANDO;
   $('#status').textContent = 'carregando imóveis à venda…';
-  VENDA_CARREGANDO = fetch('venda.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : null)
-    .catch(() => null).then(v => {
-      if (!v) { VENDA_CARREGANDO = null; pintarStatus(); return; }   // sem internet e sem cópia: tenta de novo depois
-      VENDA_L = (v.anuncios || []).map(x => (x.neg = 'venda', x));
-      DADOS.anuncios = DADOS.anuncios.filter(x => x.neg !== 'venda' || ehBanco(x)).concat(VENDA_L);
-      desenharFontes(); desenharAreas(); redesenhar();
-    });
+  const usar = v => {
+    VENDA_L = (v.anuncios || []).map(x => (x.neg = 'venda', x));
+    DADOS.anuncios = DADOS.anuncios.filter(x => x.neg !== 'venda' || ehBanco(x)).concat(VENDA_L);
+    desenharFontes(); desenharAreas(); redesenhar();
+  };
+  const daRede = async () => {
+    try {
+      const r = await fetch('venda.json', {cache:'no-cache'});
+      if (!r.ok) return;
+      const etag = r.headers.get('etag');
+      if (!etag || etag !== ETAG.venda) { usar(await r.json()); ETAG.venda = etag; }
+    } catch {}
+  };
+  VENDA_CARREGANDO = (async () => {
+    const c = await copiaGuardada('venda.json');
+    if (c) try { usar(await c.json()); ETAG.venda = c.etag; daRede(); return; } catch {}
+    await daRede();
+    if (!VENDA_L) { VENDA_CARREGANDO = null; pintarStatus(); }   // sem internet e sem cópia: tenta de novo depois
+  })();
   return VENDA_CARREGANDO;
 }
-async function carregarDados(){
+/* abre com a cópia guardada no aparelho (na hora) e só depois procura uma mais nova na rede. A etiqueta (ETag)
+   do arquivo diz se mudou: se for o mesmo, não relê nem redesenha */
+const ETAG = {};
+async function copiaGuardada(a){
+  try { const r = window.caches && await caches.match(new URL(a, location.href.split(/[?#]/)[0]).href); return r ? {etag: r.headers.get('etag'), json: () => r.json()} : null; }
+  catch { return null; }
+}
+function aplicarDados(d){
+  if (d.gerado !== DADOS.gerado && !(DADOS.gerado > d.gerado)) {
+    DADOS = d;
+    if (VENDA_L) DADOS.anuncios = DADOS.anuncios.concat(VENDA_L);
+    if (CAIXA_L) DADOS.anuncios = DADOS.anuncios.concat(CAIXA_L);
+    if (FORA_L) { FORA_L = null; FORA_TENTOU = 0; carregarFora(); }
+    desenharFontes(); desenharAreas(); redesenhar(); avisoBancarios(); pintarCobertura();
+  }
+  if (st.neg !== 'aluguel') carregarVenda();
+  carregarCaixa();
+}
+async function dadosDaRede(){
   try {
-    const r = await fetch('dados.json?t=' + Date.now(), {cache:'no-store'});
+    const r = await fetch('dados.json', {cache:'no-cache'});
     if (!r.ok) throw new Error(r.status);
-    const guardado = r.headers.get('x-guardado') === '1';
-    const d = await r.json();
-    pintarOffline(guardado ? d.gerado : null);
-    if (d.gerado !== DADOS.gerado && !(guardado && DADOS.gerado > d.gerado)) {
-      DADOS = d;
-      if (VENDA_L) DADOS.anuncios = DADOS.anuncios.concat(VENDA_L);
-      if (CAIXA_L) DADOS.anuncios = DADOS.anuncios.concat(CAIXA_L);
-      if (FORA_L) { FORA_L = null; FORA_TENTOU = 0; carregarFora(); }
-      desenharFontes(); desenharAreas(); redesenhar(); avisoBancarios(); pintarCobertura();
-    }
-    if (st.neg !== 'aluguel') carregarVenda();
-    carregarCaixa();
+    const guardado = r.headers.get('x-guardado') === '1', etag = r.headers.get('etag');
+    if (!etag || etag !== ETAG.dados) { const d = await r.json(); aplicarDados(d); ETAG.dados = etag; }
+    pintarOffline(guardado ? DADOS.gerado : null);
   } catch (e) {
-    $('#status').textContent = 'não consegui carregar os dados';
+    if (!DADOS.gerado) $('#status').textContent = 'não consegui carregar os dados';
     pintarOffline(DADOS.gerado || '');
   }
+}
+async function carregarDados(){
+  if (!DADOS.gerado) {
+    const c = await copiaGuardada('dados.json');
+    if (c) try { aplicarDados(await c.json()); ETAG.dados = c.etag; dadosDaRede(); return; } catch {}
+  }
+  await dadosDaRede();
 }
 /* ---------- sem internet: o sw.js entrega a última cópia guardada; aqui só avisa e prepara a cópia ---------- */
 function pintarOffline(gerado){   // null = com internet; '' = sem internet e sem cópia
   const el = $('#offline');
   el.hidden = gerado === null;
-  if (gerado !== null) el.textContent = gerado ? `Sem internet · anúncios de ${new Date(gerado).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}).replace(',', ' às')}` : 'Sem internet · ainda não há cópia guardada neste aparelho';
+  if (gerado !== null) el.textContent = gerado ? `${navigator.onLine ? 'Não consegui atualizar' : 'Sem internet'} · anúncios de ${new Date(gerado).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'}).replace(',', ' às')}` : 'Sem internet · ainda não há cópia guardada neste aparelho';
 }
 async function prepararOffline(){
   if (!navigator.onLine || !window.caches || !('serviceWorker' in navigator)) return;
@@ -4081,7 +4110,10 @@ async function iniciar(){
   if (!MEM.perimetro) { try { MEM.perimetro = await (await fetch('perimetro_padrao.json')).json(); } catch {} }
   desenharPerimetro();
   trocarVista(st.vista);
+  // favorito de venda só é contado com a venda carregada: se houver, carrega junto (evita o número pular)
+  const temVenda = Object.values(MEM.favoritos || {}).some(v => v.v && v.r && v.r.neg === 'venda');
   await carregarDados();
+  if (temVenda) carregarVenda();
   // volta para onde o mapa estava (o celular às vezes recarrega a página ao voltar de um anúncio)
   const vm = LS.get('vista_mapa', null);
   if (vm && vm.c && Date.now() - (vm.t || 0) < 7 * 864e5) mapa.setView(vm.c, vm.z, {animate:false});

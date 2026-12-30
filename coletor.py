@@ -3924,6 +3924,14 @@ def gerar_caixa(perim, t):
 CATALDO = "https://leilaodeimoveis-cataldosiston.com"
 LEILAO = DADOS / "leilao.json"
 
+_PARTE = re.compile(r"(?:fra[cç][aã]o ideal|parte ideal|fra[cç][aã]o|cota)\s+(?:de\s+|correspondente a\s+)?(\d{1,2}\s*/\s*\d{1,2}|\d{1,2}(?:,\d+)?\s*%|metade)\s*(?:\([^)]*\)\s*)?d[oa]\s+(?:apartamento|apto|im[óo]vel|casa|bem)"
+                    r"|\b(\d{1,2}(?:,\d+)?\s*%|metade|1/2)\s*(?:\([^)]*\)\s*)?d[oa]\s+(?:apartamento|apto|im[óo]vel|casa)\b", re.I)
+
+def _parte(i):
+    """Leilão de só um pedaço (1/5, 50%) do imóvel. "Fração ideal do terreno", que todo apartamento tem, não conta."""
+    m = _PARTE.search(f"{i.get('titulo_propriedade') or ''}. {i.get('descricao') or ''}")
+    return (m.group(1) or m.group(2)).replace(" ", "") if m else None
+
 def _ler_leiloes():
     itens = []
     for cidade in ("Rio de Janeiro", "Niterói"):
@@ -3940,17 +3948,17 @@ def _ler_leiloes():
                     continue
                 itens.append({k: i.get(k) for k in ("id", "cidade", "bairro", "endereco", "tipo_propriedade", "tipo_leilao", "leiloeiro_nome",
                                                      "area_privativa", "area_total", "numero_quartos", "numero_garagens", "valor_avaliacao", "leilao1", "leilao2",
-                                                     "data_leilao1", "data_leilao2", "imagem", "url_edital", "href", "created_at")})
+                                                     "data_leilao1", "data_leilao2", "imagem", "url_edital", "href", "created_at")} | {"parte": _parte(i)})
             time.sleep(1)
     return itens
 
 def gerar_leilao(perim, t):
     d = carregar(LEILAO, {})
-    if not d.get("lido") or t - datetime.fromisoformat(d["lido"]) > timedelta(hours=12):
+    if d.get("v") != 2 or not d.get("lido") or t - datetime.fromisoformat(d["lido"]) > timedelta(hours=12):
         try:
             novos = _ler_leiloes()
             if novos:
-                d = {"lido": iso(t), "itens": novos}; salvar(LEILAO, d)
+                d = {"v": 2, "lido": iso(t), "itens": novos}; salvar(LEILAO, d)
         except Exception as e:
             log("Leilões (Cataldo): não consegui ler; mantenho a lista anterior:", repr(e)[:150])
     hoje = t.strftime("%Y-%m-%d")
@@ -4002,6 +4010,7 @@ def gerar_leilao(perim, t):
              "titulo": f"{i['tipo_propriedade']} em leilão em {bairro}", "anunciante": i.get("leiloeiro_nome"),
              "fotos": [i["imagem"]] if str(i.get("imagem") or "").startswith("http") else None,
              "edital": i.get("url_edital") if str(i.get("url_edital") or "").startswith("http") else None,
+             "parte": i.get("parte"),
              "primeiro": str(i.get("created_at") or iso(t))[:19] + "+00:00", "inicial": False}
         dt2, v2 = datas[1]
         if dt2 > prox[0] and v2 and v2 < prox[1]:   # a 2ª praça costuma sair bem mais barata

@@ -90,7 +90,7 @@ self.addEventListener('fetch', e => {
     const limpo = u.origin + u.pathname;   // sem ?t= / ?g=: uma cópia só de cada arquivo
     if (q.mode === 'navigate') e.respondWith(redeOuGuardado(e, q, APP, RAIZ, 4000));
     else if (u.pathname.endsWith('.json') && !u.pathname.endsWith('manifest.json'))
-      e.respondWith(redeOuGuardado(e, q, DADOS, limpo, /venda|busca/.test(u.pathname) ? 20000 : 8000, true));
+      e.respondWith(redeOuGuardado(e, q, DADOS, limpo, 60000, true));   // a página já mostra a cópia sozinha: aqui só cai nela se a rede falhar
     else e.respondWith(redeOuGuardado(e, q, APP, limpo, 4000));
     return;
   }
