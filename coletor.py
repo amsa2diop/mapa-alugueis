@@ -3931,7 +3931,10 @@ def _ler_leiloes():
         while pagina <= min(total, 80):
             q = urllib.parse.urlencode({"estado": "RJ", "cidade": cidade, "page": pagina, "size": 40})
             r = http_json(f"{CATALDO}/api/imoveis?{q}", {"User-Agent": "amsa-imoveis/1.0 (busca pessoal de imoveis)"})
-            total = r["total_pages"]; pagina += 1
+            total = r["total_pages"]
+            if pagina == 1:
+                log(f"Leilões (Cataldo): {cidade}: o site respondeu {r.get('total')} imóveis em {total} páginas")
+            pagina += 1
             for i in r["items"]:
                 if i.get("tipo_propriedade") not in ("Apartamento", "Casa") or not i.get("is_active") or i.get("is_forced_inactive"):
                     continue
