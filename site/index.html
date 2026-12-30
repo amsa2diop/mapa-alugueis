@@ -55,6 +55,10 @@ body{position:fixed;inset:0;width:100%}
 .top .esp{flex:1}
 #offline{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:1500;pointer-events:none;background:#b54708;color:#fff;font-size:12px;font-weight:600;padding:7px 14px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.25)}
 #offline[hidden]{display:none}
+.marca{position:relative}
+#giro{position:absolute;right:-9px;top:1px;width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(128,128,128,.28);border-top-color:#339af0;box-sizing:border-box;animation:giro .9s linear infinite}
+#giro[hidden]{display:none}
+@keyframes giro{to{transform:rotate(360deg)}}
 .status{font-size:12px;color:var(--ink3);white-space:nowrap}
 .pilula{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink);padding:6px 10px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
 .pilula i{width:7px;height:7px;border-radius:50%;background:var(--ink3)}
@@ -581,7 +585,7 @@ dialog p{font-size:13px;color:var(--ink2)}
 </head>
 <body>
 <div class="top">
-  <div class="marca">Amsa <span>imóveis</span></div>
+  <div class="marca">Amsa <span>imóveis</span><i id="giro" hidden role="status" title="Atualizando os anúncios" aria-label="Atualizando os anúncios"></i></div>
   <div class="abas" id="abas"><button data-v="mapa" class="on">Mapa</button><button data-v="lista">Lista</button><button data-v="fav" title="Tudo o que você favoritou (só a busca vale aqui; os filtros não)">★<span class="rot-fav"> Favoritos</span><span class="num" id="favN"></span></button><button data-v="sites" title="Sites para procurar à mão">Sites</button></div>
   <div class="esp"></div>
   <div class="status" id="status">carregando…</div>
@@ -1135,7 +1139,7 @@ function encaminhadosSumidos(){
   const ha = new Set(); DADOS.anuncios.concat(FORA_L || []).forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
   return Object.entries(MEM.acoes).map(([id, v]) => ({id, sumido: v.r, a: acaoValida(v)}))
     .filter(o => o.sumido && !ha.has(o.id) && o.a.n >= (st.visao === 'con' ? 2 : 1) && !o.id.startsWith('cx-') && !o.id.startsWith('lei-') &&
-      (st.neg === 'ambos' || o.sumido.neg === st.neg) && (o.sumido.neg !== 'venda' || VENDA_L))
+      (st.neg === 'ambos' || o.sumido.neg === st.neg) && (o.sumido.neg !== 'venda' || vendaTem(o.sumido.p)))
     .sort((p, q) => q.a.t - p.a.t);
 }
 function cardSumido(o){
@@ -1563,10 +1567,10 @@ const PORTE_TXT = {ate60:'até 60 m²', '60a100':'de 60 a 100 m²', '100a150':'d
 // mais de 60% abaixo quase sempre é erro do anúncio (aluguel marcado como venda, área errada): fica de fora
 let cacheRef = {k: null, m: new Map()};
 function referencias(){
-  const k = DADOS.gerado + ':' + DADOS.anuncios.length;
+  const k = DADOS.gerado + ':' + (DADOS.anuncios.length + (VENDA_MAIS ? 0 : VENDA_COMP.length)) + ':' + !!VENDA_MAIS;
   if (cacheRef.k === k) return cacheRef.m;
   const g = new Map();
-  for (const x of DADOS.anuncios) {
+  for (const x of paraComparar()) {
     // a Caixa fica fora da base (preço de banco puxaria a mediana para baixo), mas é comparada a ela
     if (ehBanco(x) || !x.area || x.area < 20 || !x.bairro || !valor(x)) continue;
     const pm = valor(x) / x.area;
@@ -1618,10 +1622,10 @@ const COND_CARA = 700;   // condomínio barato (obrigatório no "Sua cara"); esp
 let gradeViz = {k: null, g: new Map()};
 const celViz = (a, b) => Math.floor(a / 0.005) + ':' + Math.floor(b / 0.005);
 function grade(){
-  const k = DADOS.gerado + ':' + DADOS.anuncios.length;
+  const k = DADOS.gerado + ':' + (DADOS.anuncios.length + (VENDA_MAIS ? 0 : VENDA_COMP.length)) + ':' + !!VENDA_MAIS;
   if (gradeViz.k === k) return gradeViz.g;
   const g = new Map();
-  for (const x of DADOS.anuncios) {
+  for (const x of paraComparar()) {
     if (ehBanco(x) || !x.area || x.area < 20 || !valor(x) || x.lat == null || x.aprox) continue;
     const c = (x.neg || 'aluguel') + '|' + (x.tipo || 'Apartamento') + '|' + celViz(x.lat, x.lng);
     if (!g.has(c)) g.set(c, []); g.get(c).push(x);
@@ -2744,7 +2748,7 @@ function listaFav(){
   const L = DADOS.anuncios.filter(fav).concat((FORA_L || []).filter(fav));
   const ha = new Set(); DADOS.anuncios.concat(FORA_L || []).forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
   // favoritos que saíram do ar: só os que têm resumo guardado (a venda só conta depois de carregada)
-  const sumidos = Object.entries(MEM.favoritos).filter(([id, v]) => v.v && v.r && !ha.has(id) && !id.startsWith('cx-') && !id.startsWith('lei-') && (v.r.neg !== 'venda' || VENDA_L))
+  const sumidos = Object.entries(MEM.favoritos).filter(([id, v]) => v.v && v.r && !ha.has(id) && !id.startsWith('cx-') && !id.startsWith('lei-') && (v.r.neg !== 'venda' || vendaTem(v.r.p)))
     .map(([id, v]) => ({id, sumido: v.r, t: v.t || 0}));
   // os favoritos atuais ainda sem resumo ganham um agora (assim continuam aparecendo se saírem do ar)
   const faltam = {};
@@ -2754,7 +2758,7 @@ function listaFav(){
 }
 let cacheFavN = {k: null, n: 0};
 function pintarFavN(){
-  const k = [DADOS.anuncios.length, (FORA_L || []).length, !!VENDA_L, JSON.stringify(MEM.favoritos).length].join('|');
+  const k = [DADOS.anuncios.length, (FORA_L || []).length, !!VENDA_L, !!VENDA_MAIS, JSON.stringify(MEM.favoritos).length].join('|');
   if (cacheFavN.k !== k) { const {L, sumidos} = listaFav(); cacheFavN = {k, n: L.length + sumidos.length}; }
   $('#favN').textContent = cacheFavN.n ? String(cacheFavN.n) : '';
 }
@@ -2878,6 +2882,7 @@ function redesenhar(){
   if (st.vista === 'lista') { const p = posAtual('lista'); desenharLista(); voltarPara('lista', p); }
   pintarStatus(); pintarMostrar(); pintarAtalhos(); desenharRuas(); pintarPresets();
   guardarFiltros();
+  if (VENDA_L && VENDA_CORTE && !VENDA_MAIS && precisaMais()) carregarMais();
 }
 function pintarStatus(){ const nf = visiveis.filter(x => x.fora).length; const n = visiveis.length - nf;
   $('#status').textContent = `${n.toLocaleString('pt-BR')} anúncio${n === 1 ? "" : "s"} no filtro${nf ? ` + ${nf.toLocaleString('pt-BR')} fora do ar` : ''} · dados de ${DADOS.gerado ? quando(DADOS.gerado) : '—'}`; }
@@ -3985,10 +3990,10 @@ var CAIXA_L = null, CAIXA_CARREGANDO = null, CAIXA_DATA = '';
 function carregarCaixa(){
   if (CAIXA_L || CAIXA_CARREGANDO) return CAIXA_CARREGANDO;
   const ler = a => fetch(a + '?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
-  CAIXA_CARREGANDO = Promise.all([ler('caixa.json'), ler('leilao.json')]).then(([c, l]) => {
+  CAIXA_CARREGANDO = ocupado(Promise.all([ler('caixa.json'), ler('leilao.json')])).then(([c, l]) => {
       if (!c) { CAIXA_CARREGANDO = null; return; }
       CAIXA_L = (c.anuncios || []).map(x => (x.neg = 'venda', x.fonte = 'Caixa', x))
-        .concat(((l && l.anuncios) || []).map(x => (x.neg = 'venda', x.fonte = 'Leilão', x.inicial = false, x)));
+        .concat(((l && l.anuncios) || []).filter(x => !x.parte).map(x => (x.neg = 'venda', x.fonte = 'Leilão', x.inicial = false, x)));
       CAIXA_DATA = c.lista_caixa || '';
       DADOS.anuncios = DADOS.anuncios.filter(x => !ehBanco(x)).concat(CAIXA_L);
       redesenhar();
@@ -4010,22 +4015,54 @@ $('#fCxSfi').addEventListener('change', e => { st.cxSfi = e.target.checked; rede
 REPINTA.push(() => { $('#fCxSfi').checked = !!st.cxSfi; });
 /* imóveis à venda: arquivo à parte, baixado só quando a pessoa escolhe Comprar ou Os dois */
 let VENDA_L = null, VENDA_CARREGANDO = null;
+/* a venda vem em duas partes: até o corte sempre; acima dele (venda_mais.json) só quando um filtro, um grupo ou um
+   favorito pede. VENDA_COMP guarda os números dos caros para a comparação por m² não mudar sem eles */
+let VENDA_CORTE = 0, VENDA_MAIS = null, VENDA_COMP = [], MAIS_CARREGANDO = null;
+const vendaTem = p => !!VENDA_L && (!VENDA_CORTE || !!VENDA_MAIS || p <= VENDA_CORTE);
+const paraComparar = () => VENDA_MAIS || !VENDA_COMP.length ? DADOS.anuncios : DADOS.anuncios.concat(VENDA_COMP);
+function montarVenda(){ DADOS.anuncios = DADOS.anuncios.filter(x => x.neg !== 'venda' || ehBanco(x)).concat(VENDA_L || [], VENDA_MAIS || []); }
+function precisaMais(){
+  const acima = d => !!(d && d.neg !== 'aluguel' && d.faixas && d.faixas.preco && d.faixas.preco[1] > VENDA_CORTE);
+  return acima(st) || Object.values(MEM.presets || {}).some(p => { try { return acima(lerPreset(p)); } catch { return true; } })
+    || Object.values(MEM.favoritos || {}).some(v => v.v && v.r && v.r.neg === 'venda' && v.r.p > VENDA_CORTE);
+}
+function carregarMais(){
+  if (!VENDA_CORTE || VENDA_MAIS || MAIS_CARREGANDO) return MAIS_CARREGANDO;
+  const usar = v => { VENDA_MAIS = (v.anuncios || []).map(x => (x.neg = 'venda', x)); montarVenda(); desenharFontes(); redesenhar(); };
+  const daRede = () => ocupado((async () => {
+    try {
+      const r = await fetch('venda_mais.json', {cache:'no-cache'});
+      if (!r.ok) return;
+      const etag = r.headers.get('etag');
+      if (!etag || etag !== ETAG.mais) { usar(await r.json()); ETAG.mais = etag; }
+    } catch {}
+  })());
+  MAIS_CARREGANDO = (async () => {
+    const c = await copiaGuardada('venda_mais.json');
+    if (c) try { usar(await c.json()); ETAG.mais = c.etag; daRede(); return; } catch {}
+    await daRede();
+    if (!VENDA_MAIS) MAIS_CARREGANDO = null;
+  })();
+  return MAIS_CARREGANDO;
+}
 function carregarVenda(){
   if (VENDA_L || VENDA_CARREGANDO) return VENDA_CARREGANDO;
   $('#status').textContent = 'carregando imóveis à venda…';
   const usar = v => {
     VENDA_L = (v.anuncios || []).map(x => (x.neg = 'venda', x));
-    DADOS.anuncios = DADOS.anuncios.filter(x => x.neg !== 'venda' || ehBanco(x)).concat(VENDA_L);
+    VENDA_CORTE = v.corte || 0;
+    VENDA_COMP = (v.comp || []).map(([lat, lng, area, preco, condominio, bairro, cidade, tipo, aprox]) => ({neg:'venda', lat, lng, area, preco, condominio, bairro, cidade, tipo, aprox}));
+    montarVenda();
     desenharFontes(); desenharAreas(); redesenhar();
   };
-  const daRede = async () => {
+  const daRede = () => ocupado((async () => {
     try {
       const r = await fetch('venda.json', {cache:'no-cache'});
       if (!r.ok) return;
       const etag = r.headers.get('etag');
       if (!etag || etag !== ETAG.venda) { usar(await r.json()); ETAG.venda = etag; }
     } catch {}
-  };
+  })());
   VENDA_CARREGANDO = (async () => {
     const c = await copiaGuardada('venda.json');
     if (c) try { usar(await c.json()); ETAG.venda = c.etag; daRede(); return; } catch {}
@@ -4041,10 +4078,14 @@ async function copiaGuardada(a){
   try { const r = window.caches && await caches.match(new URL(a, location.href.split(/[?#]/)[0]).href); return r ? {etag: r.headers.get('etag'), json: () => r.json()} : null; }
   catch { return null; }
 }
-function aplicarDados(d){
+/* rodinha discreta ao lado do nome enquanto busca dados mais novos */
+let ATIV = 0;
+const pintarGiro = () => { $('#giro').hidden = ATIV <= 0; };
+function ocupado(p){ ATIV++; pintarGiro(); return p.finally(() => { ATIV--; setTimeout(pintarGiro, 700); }); }
+function receberDados(d){
   if (d.gerado !== DADOS.gerado && !(DADOS.gerado > d.gerado)) {
     DADOS = d;
-    if (VENDA_L) DADOS.anuncios = DADOS.anuncios.concat(VENDA_L);
+    if (VENDA_L) DADOS.anuncios = DADOS.anuncios.concat(VENDA_L, VENDA_MAIS || []);
     if (CAIXA_L) DADOS.anuncios = DADOS.anuncios.concat(CAIXA_L);
     if (FORA_L) { FORA_L = null; FORA_TENTOU = 0; carregarFora(); }
     desenharFontes(); desenharAreas(); redesenhar(); avisoBancarios(); pintarCobertura();
@@ -4052,12 +4093,13 @@ function aplicarDados(d){
   if (st.neg !== 'aluguel') carregarVenda();
   carregarCaixa();
 }
-async function dadosDaRede(){
+function dadosDaRede(){ return ocupado(lerDados()); }
+async function lerDados(){
   try {
     const r = await fetch('dados.json', {cache:'no-cache'});
     if (!r.ok) throw new Error(r.status);
     const guardado = r.headers.get('x-guardado') === '1', etag = r.headers.get('etag');
-    if (!etag || etag !== ETAG.dados) { const d = await r.json(); aplicarDados(d); ETAG.dados = etag; }
+    if (!etag || etag !== ETAG.dados) { const d = await r.json(); receberDados(d); ETAG.dados = etag; }
     pintarOffline(guardado ? DADOS.gerado : null);
   } catch (e) {
     if (!DADOS.gerado) $('#status').textContent = 'não consegui carregar os dados';
@@ -4067,7 +4109,7 @@ async function dadosDaRede(){
 async function carregarDados(){
   if (!DADOS.gerado) {
     const c = await copiaGuardada('dados.json');
-    if (c) try { aplicarDados(await c.json()); ETAG.dados = c.etag; dadosDaRede(); return; } catch {}
+    if (c) try { receberDados(await c.json()); ETAG.dados = c.etag; dadosDaRede(); return; } catch {}
   }
   await dadosDaRede();
 }

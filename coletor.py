@@ -3968,6 +3968,8 @@ def gerar_leilao(perim, t):
     for i in sorted(d["itens"], key=lambda i: str(i.get("data_leilao1") or "")):
         datas = [(str(i.get(f"data_leilao{n}") or "")[:10], num(i.get(f"leilao{n}"))) for n in (1, 2)]
         prox = next(((dt, v) for dt, v in datas if dt >= hoje and v), None)   # a próxima praça, com o lance mínimo dela
+        if i.get("parte"):
+            continue   # leilão de só uma fração do imóvel não serve para morar
         if not prox or not i.get("bairro") or not i.get("href"):
             continue
         cidade, bairro = i["cidade"], i["bairro"]
@@ -4048,6 +4050,8 @@ def gerar_fora_site(perim, t):
     (SITE / "fora.json").write_text(json.dumps({"gerado": iso(t), "anuncios": saida}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"Fora do ar no site: {len(saida)}")
     return len(saida)
+
+CORTE_VENDA = 500000
 
 def gerar_site(estado, meta):
     t = agora()
@@ -4157,9 +4161,10 @@ def gerar_site(estado, meta):
     for v in vendas_g:
         e = {k: v[k] for k in cv if v.get(k) not in (None, "", False, [])}
         fotos, desc = (v.get("fotos") or [])[:FOTOS_VENDA], re.sub(r"\s+\n", "\n", (v.get("descricao") or "")).strip()
-        e["fotos"] = fotos[:FOTOS_SITE]
+        na_lista = FOTOS_SITE if (e.get("preco") or 0) <= CORTE_VENDA else 1
+        e["fotos"] = fotos[:na_lista]
         extra = {}
-        if len(fotos) > FOTOS_SITE:
+        if len(fotos) > na_lista:
             e["nf"] = len(fotos)
             extra["fotos"] = fotos
         if desc:
@@ -4181,7 +4186,14 @@ def gerar_site(estado, meta):
     for n, conteudo in pedacos_v.items():
         (detv / f"{n}.json").write_text(json.dumps(conteudo, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"Venda: {n_antes} anúncios, {n_antes - len(venda)} repetidos juntados")
-    (SITE / "venda.json").write_text(json.dumps({"gerado": iso(t), "anuncios": venda}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    # o app abre só a parte até CORTE_VENDA; o resto vem quando um filtro ou favorito pede preço maior.
+    # "comp" são os números dos mais caros, para a comparação por m² com os vizinhos não mudar sem eles
+    caros = [e for e in venda if (e.get("preco") or 0) > CORTE_VENDA]
+    comp = [[e.get(k) for k in ("lat", "lng", "area", "preco", "condominio", "bairro", "cidade", "tipo", "aprox")] for e in caros if e.get("area")]
+    for nome, conteudo in (("venda.json", {"gerado": iso(t), "corte": CORTE_VENDA, "comp": comp,
+                                           "anuncios": [e for e in venda if (e.get("preco") or 0) <= CORTE_VENDA]}),
+                           ("venda_mais.json", {"gerado": iso(t), "anuncios": caros})):
+        (SITE / nome).write_text(json.dumps(conteudo, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"Venda no site: {len(venda)}")
     SITE.mkdir(exist_ok=True)
     try:
@@ -4250,7 +4262,7 @@ def publicar():
                 subprocess.run(["git", *cmd], cwd=SITE.parent, check=True, capture_output=True, timeout=120)
         except Exception as e:
             log("Publicação: não consegui reler a página atual:", repr(e)[:200])
-    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json", "camada.bin", "muse.bin", "leilao.json",
+    for nome in ("index.html", "dados.json", "venda.json", "venda_mais.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json", "camada.bin", "muse.bin", "leilao.json",
                  "sw.js", "manifest.json", "icone-180.png", "icone-192.png", "icone-512.png"):
         if (SITE / nome).exists():
             shutil.copyfile(SITE / nome, PUBLICAR / nome)
