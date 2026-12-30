@@ -1134,7 +1134,7 @@ function encaminhadosSumidos(){
   if (!['enc', 'con'].includes(st.visao) || !DADOS.anuncios.length) return [];
   const ha = new Set(); DADOS.anuncios.concat(FORA_L || []).forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
   return Object.entries(MEM.acoes).map(([id, v]) => ({id, sumido: v.r, a: acaoValida(v)}))
-    .filter(o => o.sumido && !ha.has(o.id) && o.a.n >= (st.visao === 'con' ? 2 : 1) && !o.id.startsWith('cx-') &&
+    .filter(o => o.sumido && !ha.has(o.id) && o.a.n >= (st.visao === 'con' ? 2 : 1) && !o.id.startsWith('cx-') && !o.id.startsWith('lei-') &&
       (st.neg === 'ambos' || o.sumido.neg === st.neg) && (o.sumido.neg !== 'venda' || VENDA_L))
     .sort((p, q) => q.a.t - p.a.t);
 }
@@ -1371,7 +1371,7 @@ const cxSfi = x => /leil/i.test(x.modalidade || '');
 // Caixa: só com Comprar ou Os dois; leilão SFI só se marcado
 const cxVdo = x => /^venda direta/i.test(x.modalidade || '');
 const ehBanco = x => x.fonte === 'Caixa' || x.fonte === 'Leilão';   // Caixa e leiloeiros ficam num grupo só do filtro
-const cxOk = x => st.neg !== 'aluguel' && st.cx !== 'sem' && (x.fonte === 'Leilão' ? st.cxLei !== false && !st.cxVdo
+const cxOk = x => st.neg !== 'aluguel' && st.cx !== 'sem' && (x.fonte === 'Leilão' ? st.cxLei !== false
   : (st.cxSfi || !cxSfi(x)) && (!st.cxVdo || cxVdo(x)));
 const CX_MODALIDADE = {
   'Venda Direta Online': 'Preço fixo. Leva quem primeiro registrar no site da Caixa uma proposta válida (no valor mínimo ou acima).',
@@ -2743,7 +2743,7 @@ function listaFav(){
   const L = DADOS.anuncios.filter(fav).concat((FORA_L || []).filter(fav));
   const ha = new Set(); DADOS.anuncios.concat(FORA_L || []).forEach(x => { ha.add(x.id); outrosIds(x).forEach(i => ha.add(i)); });
   // favoritos que saíram do ar: só os que têm resumo guardado (a venda só conta depois de carregada)
-  const sumidos = Object.entries(MEM.favoritos).filter(([id, v]) => v.v && v.r && !ha.has(id) && !id.startsWith('cx-') && (v.r.neg !== 'venda' || VENDA_L))
+  const sumidos = Object.entries(MEM.favoritos).filter(([id, v]) => v.v && v.r && !ha.has(id) && !id.startsWith('cx-') && !id.startsWith('lei-') && (v.r.neg !== 'venda' || VENDA_L))
     .map(([id, v]) => ({id, sumido: v.r, t: v.t || 0}));
   // os favoritos atuais ainda sem resumo ganham um agora (assim continuam aparecendo se saírem do ar)
   const faltam = {};
@@ -3987,7 +3987,7 @@ function carregarCaixa(){
   CAIXA_CARREGANDO = Promise.all([ler('caixa.json'), ler('leilao.json')]).then(([c, l]) => {
       if (!c) { CAIXA_CARREGANDO = null; return; }
       CAIXA_L = (c.anuncios || []).map(x => (x.neg = 'venda', x.fonte = 'Caixa', x))
-        .concat(((l && l.anuncios) || []).map(x => (x.neg = 'venda', x.fonte = 'Leilão', x)));
+        .concat(((l && l.anuncios) || []).map(x => (x.neg = 'venda', x.fonte = 'Leilão', x.inicial = false, x)));
       CAIXA_DATA = c.lista_caixa || '';
       DADOS.anuncios = DADOS.anuncios.filter(x => !ehBanco(x)).concat(CAIXA_L);
       redesenhar();
@@ -4016,7 +4016,7 @@ function carregarVenda(){
     .catch(() => null).then(v => {
       if (!v) { VENDA_CARREGANDO = null; pintarStatus(); return; }   // sem internet e sem cópia: tenta de novo depois
       VENDA_L = (v.anuncios || []).map(x => (x.neg = 'venda', x));
-      DADOS.anuncios = DADOS.anuncios.filter(x => x.neg !== 'venda' || x.fonte === 'Caixa').concat(VENDA_L);
+      DADOS.anuncios = DADOS.anuncios.filter(x => x.neg !== 'venda' || ehBanco(x)).concat(VENDA_L);
       desenharFontes(); desenharAreas(); redesenhar();
     });
   return VENDA_CARREGANDO;
