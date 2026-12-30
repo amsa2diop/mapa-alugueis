@@ -611,6 +611,8 @@ dialog p{font-size:13px;color:var(--ink2)}
       <div class="so-venda sub-cx">
         <div class="rot-sub">Leilões e Caixa <small>preço abaixo da avaliação, com mais risco (etiqueta azul no mapa)</small></div>
         <div class="chips" id="fCx"><button data-v="junto">Junto com os outros</button><button data-v="so">Só esses</button><button data-v="sem">Ocultar</button></div>
+        <div class="rot-sub">Lance ou preço nesses <b id="o_lance"></b> <small>separado do preço de venda abaixo</small></div>
+        <div class="duplo" data-k="lance" data-min="0" data-max="1000000" data-step="10000"></div>
         <label class="chk-cx"><input type="checkbox" id="fCxLei"> Leilões de vários leiloeiros <small>(catálogo da Cataldo Siston; o preço é o lance mínimo)</small></label>
         <label class="chk-cx"><input type="checkbox" id="fCxVdo"> Só Venda Direta Online <small>(preço fixo, sem disputa: leva quem fizer a proposta primeiro)</small></label>
         <label class="chk-cx"><input type="checkbox" id="fCxSfi"> Incluir leilão SFI <small>(Sistema de Financiamento Imobiliário: mais risco de ocupado e dívidas; explicado no detalhe)</small></label>
@@ -847,6 +849,7 @@ if (!st.teto3200) { if (st.faixas.total && st.faixas.total[1] === 3000) st.faixa
 if (!st.neg) st.neg = 'aluguel';
 st.banheiros ||= 0; st.vagas ||= 0; st.detalhe = !!st.detalhe;
 if (!st.faixas.preco) st.faixas.preco = [0, 1000000];
+if (!st.faixas.lance) st.faixas.lance = [0, 1000000];   // leilões e Caixa têm faixa própria
 if (!st.cx) st.cx = 'junto'; st.cxSfi = !!st.cxSfi; st.cxVdo = !!st.cxVdo; if (st.vista === 'leilao') st.vista = 'lista'; delete st.cxMod; delete st.cxFin; delete st.cxMapa;
 const ativo = (m, id) => !!(m[id] && m[id].v);
 // a marcação do próprio anúncio vale; sem ela, herda dos ids antigos do mesmo imóvel (anúncio tirado do ar e publicado de novo)
@@ -979,7 +982,7 @@ const Nuvem = {
       const snap = await this.ref.get();
       // chegou aqui: é a conta que pode ler a memória. A chave da camada mora nela
       const nova = localStorage.getItem('camadaChaveNova'), chave = nova || (snap.exists && snap.data().camadaChave);
-      if (chave) { Camada.abrir(chave); Muse.abrir(chave); }
+      if (chave) { Camada.abrir(chave); Muse.abrir(chave); if (!st.lance300) { st.lance300 = true; st.faixas.lance = [0, 300000]; REPINTA.forEach(f => f()); redesenhar(); } }
       if (nova && snap.exists) this.ref.set({camadaChave: nova}, {merge:true}).then(() => localStorage.removeItem('camadaChaveNova')).catch(() => {});
       if (!snap.exists) {
         // primeira vez: leva o que já estava marcado neste aparelho
@@ -1259,7 +1262,7 @@ function noPerimetro(x){
 }
 
 /* ================= filtros ================= */
-const LIMITES = {total:15000, aluguel:15000, condominio:4000, area:300, preco:1000000};
+const LIMITES = {total:15000, aluguel:15000, condominio:4000, area:300, preco:1000000, lance:1000000};
 function naFaixa(k, v){
   const [a, b] = st.faixas[k];
   return v >= a && (b >= LIMITES[k] || v <= b);   // no topo da régua = sem teto
@@ -1444,7 +1447,7 @@ function filtrarUm(){
     casaBusca(x) &&
     (ehBanco(x) ? cxOk(x) : st.fontes.includes(x.fonte) && (st.neg === 'ambos' || (x.neg || 'aluguel') === st.neg)) &&
     (st.cx !== 'so' || st.neg === 'aluguel' || ehBanco(x)) &&
-    (x.neg === 'venda' ? naFaixa('preco', x.preco) && naFaixa('condominio', x.condominio || 0)
+    (x.neg === 'venda' ? naFaixa(ehBanco(x) ? 'lance' : 'preco', x.preco) && naFaixa('condominio', x.condominio || 0)
                        : naFaixa('total', x.total) && (!st.detalhe || naFaixa('aluguel', x.aluguel) && naFaixa('condominio', x.condominio || 0))) &&
     (!st.banheiros || !x.banheiros || x.banheiros >= st.banheiros) &&   // sem banheiros informados: fica
     (!st.vagas || (x.vagas || 0) >= st.vagas) &&
@@ -3271,7 +3274,7 @@ REPINTA.push(pintarAtalhos); pintarAtalhos();
 function textoFaixa(k, faixa = st.faixas[k], curto = false){
   const [a, b] = faixa, topo = b >= LIMITES[k];
   const mil = v => v >= 1e6 ? `R$ ${(v / 1e6).toLocaleString('pt-BR')} mi` : `R$ ${(v / 1e3).toLocaleString('pt-BR')} mil`;
-  const f = k === 'area' ? (v => v + ' m²') : curto && k === 'preco' ? mil : brl;
+  const f = k === 'area' ? (v => v + ' m²') : curto && (k === 'preco' || k === 'lance') ? mil : brl;
   if (a <= 0 && topo) return 'qualquer';
   if (a <= 0) return 'até ' + f(b);
   if (topo) return 'a partir de ' + f(a);
@@ -3601,6 +3604,7 @@ function resumo(d){
   const r = [], P = (alvo, txt) => r.push({alvo, txt}), f = d.faixas, al = d.neg !== 'venda', vd = d.neg !== 'aluguel';
   const tem = k => f[k] && (f[k][0] > 0 || f[k][1] < LIMITES[k]);
   P('#fNeg', {aluguel:'Alugar', venda:'Comprar', ambos:'Alugar e comprar'}[d.neg]);
+  if (vd && d.cx !== 'sem' && tem('lance')) P('.duplo[data-k=lance]', 'Leilões e Caixa: ' + textoFaixa('lance', f.lance, true));
   if (vd && tem('preco')) P('.duplo[data-k=preco]', 'Venda: ' + textoFaixa('preco', f.preco, true));
   if (al && tem('total')) P('.duplo[data-k=total]', 'Aluguel + cond. + IPTU: ' + textoFaixa('total', f.total));
   if (al && d.detalhe && tem('aluguel')) P('.duplo[data-k=aluguel]', 'Só aluguel: ' + textoFaixa('aluguel', f.aluguel));
