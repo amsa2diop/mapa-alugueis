@@ -609,8 +609,9 @@ dialog p{font-size:13px;color:var(--ink2)}
       <h3>Imóveis para</h3>
       <div class="chips" id="fNeg"><button data-v="aluguel">Alugar</button><button data-v="venda">Comprar</button><button data-v="ambos">Os dois</button></div>
       <div class="so-venda sub-cx">
-        <div class="rot-sub">Imóveis da Caixa <small>retomados pelo banco, vendidos com desconto (etiqueta azul no mapa)</small></div>
-        <div class="chips" id="fCx"><button data-v="junto">Junto com os outros</button><button data-v="so">Só da Caixa</button><button data-v="sem">Ocultar</button></div>
+        <div class="rot-sub">Leilões e Caixa <small>preço abaixo da avaliação, com mais risco (etiqueta azul no mapa)</small></div>
+        <div class="chips" id="fCx"><button data-v="junto">Junto com os outros</button><button data-v="so">Só esses</button><button data-v="sem">Ocultar</button></div>
+        <label class="chk-cx"><input type="checkbox" id="fCxLei"> Leilões de vários leiloeiros <small>(catálogo da Cataldo Siston; o preço é o lance mínimo)</small></label>
         <label class="chk-cx"><input type="checkbox" id="fCxVdo"> Só Venda Direta Online <small>(preço fixo, sem disputa: leva quem fizer a proposta primeiro)</small></label>
         <label class="chk-cx"><input type="checkbox" id="fCxSfi"> Incluir leilão SFI <small>(Sistema de Financiamento Imobiliário: mais risco de ocupado e dívidas; explicado no detalhe)</small></label>
       </div>
@@ -784,7 +785,7 @@ dialog p{font-size:13px;color:var(--ink2)}
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
-const COR = {Caixa:'#339af0', QuintoAndar:'var(--qa)', VivaReal:'var(--vr)', OLX:'var(--olx)', 'Chaves na Mão':'var(--cnm)', Imovelweb:'var(--iw)', 'Imobiliárias':'var(--imob)', Loft:'var(--loft)'};
+const COR = {Caixa:'#339af0', 'Leilão':'#e64980', QuintoAndar:'var(--qa)', VivaReal:'var(--vr)', OLX:'var(--olx)', 'Chaves na Mão':'var(--cnm)', Imovelweb:'var(--iw)', 'Imobiliárias':'var(--imob)', Loft:'var(--loft)'};
 const FONTES = ['QuintoAndar','VivaReal','OLX','Chaves na Mão','Imobiliárias','Loft'];   // Imovelweb saiu: o site bloqueia a coleta desde 12/11
 const brl = v => 'R$ ' + Math.round(v || 0).toLocaleString('pt-BR');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1366,7 +1367,9 @@ const textoQuartos = qx => { const n = qx.map(k => k === 4 ? '4+' : String(k)); 
 const cxSfi = x => /leil/i.test(x.modalidade || '');
 // Caixa: só com Comprar ou Os dois; leilão SFI só se marcado
 const cxVdo = x => /^venda direta/i.test(x.modalidade || '');
-const cxOk = x => st.neg !== 'aluguel' && st.cx !== 'sem' && (st.cxSfi || !cxSfi(x)) && (!st.cxVdo || cxVdo(x));
+const ehBanco = x => x.fonte === 'Caixa' || x.fonte === 'Leilão';   // Caixa e leiloeiros ficam num grupo só do filtro
+const cxOk = x => st.neg !== 'aluguel' && st.cx !== 'sem' && (x.fonte === 'Leilão' ? st.cxLei !== false && !st.cxVdo
+  : (st.cxSfi || !cxSfi(x)) && (!st.cxVdo || cxVdo(x)));
 const CX_MODALIDADE = {
   'Venda Direta Online': 'Preço fixo. Leva quem primeiro registrar no site da Caixa uma proposta válida (no valor mínimo ou acima).',
   'Venda Online': 'Disputa de lances pela internet durante alguns dias; leva o maior lance acima do valor mínimo.',
@@ -1383,7 +1386,16 @@ function cxNota(x){
     <div>Notificação do antigo dono: ${esc(n.intimacao || '?')}</div>
     <div>Pista de ocupação: ${esc(n.pista || '')}</div>${al ? `<ul>${al}</ul>` : ''}</div>`;
 }
+function leilaoInfo(x, aberto){
+  const dia = x.data_leilao ? x.data_leilao.split('-').reverse().join('/') : '?';
+  const link = (u, t) => /^https:\/\//i.test(u || '') ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-a="abrir" data-id="${esc(x.id)}">${t} ↗</a>` : '';
+  return `<div class="cx-info"><b>Leilão ${esc((x.modalidade || '').toLowerCase())} em ${dia}</b>${x.anunciante ? ' · ' + esc(x.anunciante) : ''}<br>${x.avaliacao ? 'Avaliado em ' + brl(x.avaliacao) + (x.desconto ? ` (lance ${x.desconto}% abaixo)` : '') : 'Sem avaliação informada'}
+    <details${aberto ? ' open' : ''}><summary>O que conferir antes</summary><ul class="cx-rot"><li>O preço é o lance mínimo. Some a comissão do leiloeiro (em geral 5%), o imposto de transmissão (ITBI), o cartório, a assessoria e a reforma.</li>
+      <li>Leia o edital e a matrícula. Veja se está ocupado e quanto há de condomínio atrasado.</li><li>O lance é um compromisso: quem desiste paga multa.</li></ul></details>
+    ${link(x.edital, 'Edital')} ${link(x.url, 'Ficha na Cataldo Siston')}</div>`;
+}
 function caixaInfo(x, aberto = false){
+  if (x.fonte === 'Leilão') return leilaoInfo(x, aberto);
   if (x.fonte !== 'Caixa') return '';
   const pct = x.desconto ? ` (${String(x.desconto).replace('.', ',')}% abaixo)` : '';
   const teto = brl(Math.round((x.avaliacao || 0) * 0.1)), mod = cxModalidade(x);
@@ -1430,8 +1442,8 @@ function filtrarUm(){
   const ok = x =>
     !ruaOculta(x, regras) &&
     casaBusca(x) &&
-    (x.fonte === 'Caixa' ? cxOk(x) : st.fontes.includes(x.fonte) && (st.neg === 'ambos' || (x.neg || 'aluguel') === st.neg)) &&
-    (st.cx !== 'so' || st.neg === 'aluguel' || x.fonte === 'Caixa') &&
+    (ehBanco(x) ? cxOk(x) : st.fontes.includes(x.fonte) && (st.neg === 'ambos' || (x.neg || 'aluguel') === st.neg)) &&
+    (st.cx !== 'so' || st.neg === 'aluguel' || ehBanco(x)) &&
     (x.neg === 'venda' ? naFaixa('preco', x.preco) && naFaixa('condominio', x.condominio || 0)
                        : naFaixa('total', x.total) && (!st.detalhe || naFaixa('aluguel', x.aluguel) && naFaixa('condominio', x.condominio || 0))) &&
     (!st.banheiros || !x.banheiros || x.banheiros >= st.banheiros) &&   // sem banheiros informados: fica
@@ -1452,7 +1464,7 @@ function filtrarUm(){
 }
 /* ver vários filtros salvos ao mesmo tempo (ex.: Tijuca aluguel 1 quarto + Niterói compra 2 quartos): cada anúncio aparece se casar
    com qualquer um dos escolhidos; o painel de filtros fica de lado enquanto o modo estiver ligado */
-const CHAVES_ST = ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'];
+const CHAVES_ST = ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi', 'cxLei'];
 // grupo: entrada de MEM.presets com g = [ids dos filtros salvos], sem d; funciona como um filtro só (a soma dos membros)
 const presetOk = id => !!(MEM.presets[id] && !MEM.presets[id].x && MEM.presets[id].d);
 const grupoOk = id => !!(MEM.presets[id] && !MEM.presets[id].x && Array.isArray(MEM.presets[id].g) && MEM.presets[id].g.some(presetOk));
@@ -1463,7 +1475,7 @@ function comPreset(d, fn){
   const ativo = feicoes().map(f => f.properties.ativo);
   try {
     CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; });
-    st.qx = qxDo(d); st.quartos = 0; st.semArea = d.semArea !== false; st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi;
+    st.qx = qxDo(d); st.quartos = 0; st.semArea = d.semArea !== false; st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi; st.cxLei = d.cxLei !== false;
     st.visao = visaoDe(d); st.soFav = favDe(d); st.soOport = oportDe(d); st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
     st.faixas = Object.assign({}, guarda.faixas, d.faixas);
     st.fontes = d.fontes ? d.fontes.filter(f => FONTES.includes(f)) : guarda.fontes;
@@ -1488,7 +1500,7 @@ function ajustesDoPainel(){
 }
 const comAjustes = (d, aj) => !d || !aj ? d : Object.assign({}, d, aj, {faixas: Object.assign({}, d.faixas, aj.faixas || {})});
 const NOMES_AJUSTE = {neg:'Alugar/comprar', detalhe:'Detalhe do aluguel', tipo:'Tipo', qx:'Quartos', banheiros:'Banheiros', vagas:'Vagas', novo:'Anunciado',
-  soFav:'Só favoritos', soOport:'Oportunidades', visao:'Mostrar', opTags:'Oportunidades', opModo:'Oportunidades', semArea:'Sem área', cx:'Caixa', cxVdo:'Caixa', cxSfi:'Caixa',
+  soFav:'Só favoritos', soOport:'Oportunidades', visao:'Mostrar', opTags:'Oportunidades', opModo:'Oportunidades', semArea:'Sem área', cx:'Caixa', cxVdo:'Caixa', cxSfi:'Caixa', cxLei:'Leilões',
   faixas:'Valores e área', fontes:'Fontes', areas:'Perímetro'};
 const textoAjustes = aj => [...new Set(Object.keys(aj).map(k => NOMES_AJUSTE[k]).filter(Boolean))].join(', ');
 const marcarBaseGrupo = () => { st.grupoBase = selecaoAtual(); };
@@ -1499,7 +1511,7 @@ function painelDoGrupo(gid){
   // o que não é comum fica no valor neutro ("todos"): assim o painel não mostra um filtro que não está valendo,
   // e qualquer escolha nele passa a valer para o grupo inteiro
   const NEUTRO = {neg: 'ambos', detalhe: false, tipo: 'todos', banheiros: 0, vagas: 0, novo: 0, soFav: false, soOport: false, visao: 'todos',
-                  opTags: [], opModo: 'qualquer', semArea: true, cx: 'junto', cxVdo: false, cxSfi: false};
+                  opTags: [], opModo: 'qualquer', semArea: true, cx: 'junto', cxVdo: false, cxSfi: false, cxLei: true};
   const d = selecaoAtual();
   for (const k of CAMPOS_PRESET) {
     if (['perim', 'qx', 'quartos'].includes(k)) continue;
@@ -1553,7 +1565,7 @@ function referencias(){
   const g = new Map();
   for (const x of DADOS.anuncios) {
     // a Caixa fica fora da base (preço de banco puxaria a mediana para baixo), mas é comparada a ela
-    if (x.fonte === 'Caixa' || !x.area || x.area < 20 || !x.bairro || !valor(x)) continue;
+    if (ehBanco(x) || !x.area || x.area < 20 || !x.bairro || !valor(x)) continue;
     const pm = valor(x) / x.area;
     for (const c of chavesRef(x)) { if (!g.has(c)) g.set(c, []); g.get(c).push(pm); }
   }
@@ -1607,7 +1619,7 @@ function grade(){
   if (gradeViz.k === k) return gradeViz.g;
   const g = new Map();
   for (const x of DADOS.anuncios) {
-    if (x.fonte === 'Caixa' || !x.area || x.area < 20 || !valor(x) || x.lat == null || x.aprox) continue;
+    if (ehBanco(x) || !x.area || x.area < 20 || !valor(x) || x.lat == null || x.aprox) continue;
     const c = (x.neg || 'aluguel') + '|' + (x.tipo || 'Apartamento') + '|' + celViz(x.lat, x.lng);
     if (!g.has(c)) g.set(c, []); g.get(c).push(x);
   }
@@ -1800,6 +1812,7 @@ function selos(x){
 }
 const quemTxt = x => x.anunciante ? ' · ' + esc(x.anunciante) + (x.via ? ' (' + esc(x.via) + ')' : '') : '';
 function quandoTxt(x){
+  if (x.fonte === 'Leilão') return 'anunciado pelo leiloeiro';
   if (x.inicial) return 'no ar antes do início da coleta';
   let t = x.criado ? 'anunciado em ' + new Date(x.criado).toLocaleDateString('pt-BR') + (horas(x.criado) < 1440 ? ' (' + quando(x.criado) + ')' : '')
                    : 'visto pela 1ª vez ' + quando(dataAnuncio(x));
@@ -1972,7 +1985,7 @@ function precoGrande(x){
   const extra = (x.em_breve ? '<span class="selo-breve" title="Ainda ocupado: o QuintoAndar anuncia como disponível em breve">EM BREVE</span>' : '')
     + '<span class="selo-visto">já visto</span>';
   return x.neg === 'venda'
-    ? `<div class="preco"><b class="num">${brl(x.preco)}</b><small>à venda</small><span class="selo-venda">VENDA</span>${extra}</div>`
+    ? `<div class="preco"><b class="num">${brl(x.preco)}</b><small>${x.fonte === 'Leilão' ? 'lance mínimo' : 'à venda'}</small><span class="selo-venda">${x.fonte === 'Leilão' ? 'LEILÃO' : 'VENDA'}</span>${extra}</div>`
     : `<div class="preco"><b class="num">${brl(x.total)}</b><small${x.iptu ? '' : ' title="O anúncio não informa o IPTU"'}>${x.iptu ? 'aluguel + cond. + IPTU' : 'aluguel + cond. (IPTU não informado)'}</small>${extra}</div>`;
 }
 const foraData = x => { const d = Date.parse(x.fora); return d ? new Date(d).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}) : 'data desconhecida'; };
@@ -2341,7 +2354,7 @@ function precoCurto(x){
 function icone(x){
   const c = ['etq'];
   if (x.neg === 'venda') c.push('venda');
-  if (x.fonte === 'Caixa') c.push('cx');
+  if (ehBanco(x)) c.push('cx');
   if (ehNovo(x)) c.push('novo');
   if (x.em_breve) c.push('breve');
   if (x.fora) c.push('fora');
@@ -2353,7 +2366,7 @@ function icone(x){
   const enc = acaoDe(x).n; if (enc) c.push('enc' + enc);
   const ult = ehUltimo(x); if (ult) c.push('ultimo');
   const op = ehOport(x); if (op) c.push('op');   // oportunidade (pelas etiquetas escolhidas): bolinha vira losango
-  const dica = [x.fonte, x.aprox ? `local aproximado (pode estar a até ${margemDe(x)} m daqui)` : 'endereço exato', x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', x.fora ? 'FORA DO AR desde ' + foraData(x) : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', enc === 2 ? 'contatado' : enc ? 'anúncio aberto' : aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
+  const dica = [x.fonte, x.aprox ? `local aproximado (pode estar a até ${margemDe(x)} m daqui)` : 'endereço exato', x.fonte === 'Leilão' ? 'leilão: lance mínimo' : x.neg === 'venda' ? 'à venda' : x.iptu ? 'aluguel + condomínio + IPTU' : 'aluguel + condomínio (IPTU não informado)', x.em_breve ? 'disponível em breve' : '', x.fora ? 'FORA DO AR desde ' + foraData(x) : '', op ? 'oportunidade: ' + etiquetas(x).tags.map(t => ETQ[t]).join(', ') : '', enc === 2 ? 'contatado' : enc ? 'anúncio aberto' : aberto(x) ? 'já visto' : ''].filter(Boolean).join(' · ');
   return L.divIcon({className:'etq-wrap', iconSize:[0,0], iconAnchor:[0,0], popupAnchor:[0,-12],
     html:`<div class="${c.join(' ')}" title="${esc(dica)}"><i style="background:${COR[x.fonte]}"></i>${fav(x) ? '<span class="est">★</span>' : ''}${enc ? `<span class="fez">${enc === 2 ? '✓' : '↗'}</span>` : ''}<span>${x.aprox ? '≈ ' : ''}${precoCurto(x)}</span>${x.em_breve ? '<small>em breve</small>' : ''}${ult ? '<em>visto por último</em>' : ''}</div>`});
 }
@@ -3559,7 +3572,7 @@ $('#ruaNova').addEventListener('submit', e => {
 });
 
 /* ================= filtros salvos (presets) ================= */
-const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'];
+const CAMPOS_PRESET = ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'soFav', 'soOport', 'visao', 'perim', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi', 'cxLei'];
 const feicoes = () => (MEM.perimetro && MEM.perimetro.features) || [];
 let presetAberto = LS.get('preset_aberto', null), presetNovo = false;
 // ordem: p.o (arrastar); sem ordem ainda, pela data de criação, no fim
@@ -3594,7 +3607,7 @@ function resumo(d){
   if ((vd || d.detalhe) && tem('condominio')) P('.duplo[data-k=condominio]', 'Condomínio: ' + textoFaixa('condominio', f.condominio));
   if (tem('area')) P('.duplo[data-k=area]', 'Área: ' + textoFaixa('area', f.area));
   if (d.semArea === false) P('#rotSemArea', 'Sem os anúncios sem área');
-  if (vd && (d.cx || 'junto') !== 'junto') P('#fCx', {so:'Só imóveis da Caixa', sem:'Sem os imóveis da Caixa'}[d.cx]);
+  if (vd && (d.cx || 'junto') !== 'junto') P('#fCx', {so:'Só leilões e Caixa', sem:'Sem leilões e Caixa'}[d.cx]);
   if (vd && d.cx !== 'sem' && d.cxVdo) P('#fCxVdo', 'Caixa: só Venda Direta Online');
   if (vd && d.cx !== 'sem' && d.cxSfi) P('#fCxSfi', 'Caixa: com leilão SFI');
   if (d.tipo !== 'todos') P('#fTipo', d.tipo);
@@ -3630,7 +3643,7 @@ function novosPresets(){
   const k = [DADOS.gerado, DADOS.anuncios.length, Object.keys(MEM.favoritos).length, Object.keys(MEM.vistos).length,
              L.map(p => p.id + ':' + p.t + ':' + (MEM.visitas['preset__' + p.id] || 0)).join()].join('|');
   if (cacheNovos.k === k) return cacheNovos.v;
-  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi'].forEach(c => guarda[c] = st[c]);
+  const guarda = {}; ['neg', 'detalhe', 'tipo', 'quartos', 'qx', 'banheiros', 'vagas', 'novo', 'visao', 'perim', 'soFav', 'soOport', 'ocultos', 'faixas', 'fontes', 'opTags', 'opModo', 'semArea', 'cx', 'cxVdo', 'cxSfi', 'cxLei'].forEach(c => guarda[c] = st[c]);
   const ativo = feicoes().map(f => f.properties.ativo), cons = consulta, out = {};
   let novaBase = false, precisaVenda = false;
   try {
@@ -3644,7 +3657,7 @@ function novosPresets(){
       if (d.neg && d.neg !== 'aluguel' && !VENDA_L) precisaVenda = true;
       CAMPOS_PRESET.forEach(c => { if (d[c] !== undefined) st[c] = d[c]; }); st.qx = qxDo(d); st.quartos = 0;
       st.semArea = d.semArea !== false;   // filtro salvo antes da opção existir: mostra os sem área
-      st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi;   // idem para as opções da Caixa
+      st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi; st.cxLei = d.cxLei !== false;   // idem para as opções da Caixa
       st.visao = 'todos'; st.soOport = oportDe(d); st.novo = 0; st.soFav = false; st.ocultos = 'esconder'; st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer';
       st.faixas = Object.assign({}, guarda.faixas, d.faixas);
       st.fontes = d.fontes ? d.fontes.filter(f => FONTES.includes(f)) : guarda.fontes;
@@ -3796,7 +3809,7 @@ function aplicarPreset(id){
 function aplicarDados(d){
   CAMPOS_PRESET.forEach(k => { if (d[k] !== undefined) st[k] = d[k]; }); st.qx = qxDo(d); st.quartos = 0;
   st.opTags = d.opTags || []; st.opModo = d.opModo || 'qualquer'; st.semArea = d.semArea !== false;
-  st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi;
+  st.cx = d.cx || 'junto'; st.cxVdo = !!d.cxVdo; st.cxSfi = !!d.cxSfi; st.cxLei = d.cxLei !== false;
   st.visao = visaoDe(d); st.soFav = favDe(d); st.soOport = oportDe(d);
   st.faixas = Object.assign({}, st.faixas, d.faixas);
   if (d.fontes) st.fontes = d.fontes.filter(f => FONTES.includes(f));
@@ -3966,12 +3979,13 @@ function avisoBancarios(){
 var CAIXA_L = null, CAIXA_CARREGANDO = null, CAIXA_DATA = '';
 function carregarCaixa(){
   if (CAIXA_L || CAIXA_CARREGANDO) return CAIXA_CARREGANDO;
-  CAIXA_CARREGANDO = fetch('caixa.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : null)
-    .catch(() => null).then(c => {
+  const ler = a => fetch(a + '?t=' + Date.now(), {cache:'no-store'}).then(r => r.ok ? r.json() : null).catch(() => null);
+  CAIXA_CARREGANDO = Promise.all([ler('caixa.json'), ler('leilao.json')]).then(([c, l]) => {
       if (!c) { CAIXA_CARREGANDO = null; return; }
-      CAIXA_L = (c.anuncios || []).map(x => (x.neg = 'venda', x.fonte = 'Caixa', x));
+      CAIXA_L = (c.anuncios || []).map(x => (x.neg = 'venda', x.fonte = 'Caixa', x))
+        .concat(((l && l.anuncios) || []).map(x => (x.neg = 'venda', x.fonte = 'Leilão', x)));
       CAIXA_DATA = c.lista_caixa || '';
-      DADOS.anuncios = DADOS.anuncios.filter(x => x.fonte !== 'Caixa').concat(CAIXA_L);
+      DADOS.anuncios = DADOS.anuncios.filter(x => !ehBanco(x)).concat(CAIXA_L);
       redesenhar();
     });
   return CAIXA_CARREGANDO;
@@ -3980,6 +3994,9 @@ $('#fSemArea').checked = st.semArea !== false;
 $('#fSemArea').addEventListener('change', e => { st.semArea = e.target.checked; redesenhar(); });
 REPINTA.push(() => { $('#fSemArea').checked = st.semArea !== false; });
 pintarBusca(); REPINTA.push(pintarBusca);
+$('#fCxLei').checked = st.cxLei !== false;
+$('#fCxLei').addEventListener('change', e => { st.cxLei = e.target.checked; redesenhar(); });
+REPINTA.push(() => { $('#fCxLei').checked = st.cxLei !== false; });
 $('#fCxVdo').checked = !!st.cxVdo;
 $('#fCxVdo').addEventListener('change', e => { st.cxVdo = e.target.checked; redesenhar(); });
 REPINTA.push(() => { $('#fCxVdo').checked = !!st.cxVdo; });
@@ -4038,7 +4055,7 @@ async function prepararOffline(){
   const baixar = async a => { const r = await fetch(a); if (!r.ok) throw new Error(a); if (r.body && r.body.cancel) r.body.cancel().catch(() => {}); };
   let falhas = 0;
   const tentar = async (a, sempre) => { try { if (sempre || !(await tem(a))) await baixar(a); } catch { falhas++; } };
-  for (const a of ['dados.json', 'caixa.json', 'sites_novos.json']) await tentar(a);
+  for (const a of ['dados.json', 'caixa.json', 'leilao.json', 'sites_novos.json']) await tentar(a);
   for (const a of ['venda.json', 'busca.json']) await tentar(a, velho);
   if (velho) for (let n = 0; n < 64; n++) await tentar(`det/${n}.json`, true);   // descrições e fotos do aluguel
   // favoritos (os 60 mais recentes): descrição e fotos da capa

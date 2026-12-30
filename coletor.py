@@ -3918,6 +3918,92 @@ def gerar_caixa(perim, t):
                                                  ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"Caixa no site: {len(saida)} imóveis dentro do perímetro")
 
+# ---------- leilões de vários leiloeiros, no catálogo aberto da Cataldo Siston ----------
+# O robots.txt do site libera /api/imoveis. Lido no máximo duas vezes por dia (a lista deles muda devagar).
+# Não entram a descrição nem o número do processo: podem ter nome de pessoas, e o mapa é público.
+CATALDO = "https://leilaodeimoveis-cataldosiston.com"
+LEILAO = DADOS / "leilao.json"
+
+def _ler_leiloes():
+    itens = []
+    for cidade in ("Rio de Janeiro", "Niterói"):
+        pagina, total = 1, 1
+        while pagina <= min(total, 80):
+            q = urllib.parse.urlencode({"estado": "RJ", "cidade": cidade, "page": pagina, "size": 40})
+            r = http_json(f"{CATALDO}/api/imoveis?{q}", {"User-Agent": "amsa-imoveis/1.0 (busca pessoal de imoveis)"})
+            total = r["total_pages"]; pagina += 1
+            for i in r["items"]:
+                if i.get("tipo_propriedade") not in ("Apartamento", "Casa") or not i.get("is_active") or i.get("is_forced_inactive"):
+                    continue
+                itens.append({k: i.get(k) for k in ("id", "cidade", "bairro", "endereco", "tipo_propriedade", "tipo_leilao", "leiloeiro_nome",
+                                                     "area_privativa", "area_total", "numero_quartos", "numero_garagens", "valor_avaliacao", "leilao1", "leilao2",
+                                                     "data_leilao1", "data_leilao2", "imagem", "url_edital", "href", "created_at")})
+            time.sleep(1)
+    return itens
+
+def gerar_leilao(perim, t):
+    d = carregar(LEILAO, {})
+    if not d.get("lido") or t - datetime.fromisoformat(d["lido"]) > timedelta(hours=12):
+        try:
+            novos = _ler_leiloes()
+            if novos:
+                d = {"lido": iso(t), "itens": novos}; salvar(LEILAO, d)
+        except Exception as e:
+            log("Leilões (Cataldo): não consegui ler; mantenho a lista anterior:", repr(e)[:150])
+    hoje = t.strftime("%Y-%m-%d")
+    cache, novas, saida, vistos = carregar(GEOCACHE, {}), 0, [], set()
+    for i in d.get("itens") or []:
+        datas = [(str(i.get(f"data_leilao{n}") or "")[:10], num(i.get(f"leilao{n}"))) for n in (1, 2)]
+        prox = next(((dt, v) for dt, v in datas if dt >= hoje and v), None)   # a próxima praça, com o lance mínimo dela
+        if not prox or not i.get("bairro") or not i.get("href"):
+            continue
+        cidade, bairro = i["cidade"], i["bairro"]
+        v = {"bairro": bairro, "cidade": cidade}
+        if not (no_escopo(v) or sem_acento(bairro).replace("-", " ") in BAIRROS_PERIM):
+            continue
+        rua = re.split(r"\s*(?:,| - |\(|\bn[º°.]|\bapto?\b|\bapartamento\b|\bbloco\b)", i.get("endereco") or "", flags=re.I)[0].strip()
+        nrua = re.search(r"(?:,\s*(?:n[º°.]\s*)?|\bn[º°.]\s*)(\d+)", i.get("endereco") or "", re.I)
+        end = f"{rua} {nrua.group(1)}" if rua and nrua else rua
+        chave_dup = (sem_acento(i.get("endereco") or "").lower(), prox[0])   # o mesmo imóvel vem de mais de um site de leilão
+        if chave_dup in vistos:
+            continue
+        vistos.add(chave_dup)
+        ponto = None
+        if end:
+            chave = f"{sem_acento(end + ', ' + bairro)}|{sem_acento(cidade)}"
+            if chave not in cache and novas < 120:
+                novas += 1; geocodificar(f"{end}, {bairro}", cidade, cache)
+            ponto = cache.get(chave)
+        centro = geocodificar(bairro, cidade, cache)
+        perto = ponto and centro and abs(ponto[0] - centro[0]) < 0.03 and abs(ponto[1] - centro[1]) < 0.03
+        ident = f"lei-{i['id']}"
+        if perto:
+            lat, lng, aprox = ponto[0], ponto[1], False
+        elif centro:
+            dy, dx = _jitter(ident); lat, lng, aprox = centro[0] + dy, centro[1] + dx, True
+        else:
+            continue
+        v.update(lat=lat, lng=lng, aprox=aprox)
+        if not na_area(v, perim):
+            continue
+        aval = num(i.get("valor_avaliacao"))
+        area = num(i.get("area_privativa")) or num(i.get("area_total"))
+        e = {"id": ident, "fonte": "Leilão", "neg": "venda", "tipo": i["tipo_propriedade"], "url": CATALDO + i["href"],
+             "lat": round(lat, 6), "lng": round(lng, 6), "aprox": aprox, "preco": prox[1], "data_leilao": prox[0], "avaliacao": aval or None,
+             "desconto": round(100 * (1 - prox[1] / aval)) if aval and aval > prox[1] else None,
+             "modalidade": "Judicial" if "judicial" == str(i.get("tipo_leilao") or "").lower() else "Extrajudicial",
+             "area": area if area and area < 1000 else None, "quartos": int(num(i.get("numero_quartos")) or 0) or None,
+             "vagas": int(num(i.get("numero_garagens")) or 0) or None, "bairro": bairro, "cidade": cidade, "endereco": end or None,
+             "titulo": f"{i['tipo_propriedade']} em leilão em {bairro}", "anunciante": i.get("leiloeiro_nome"),
+             "fotos": [i["imagem"]] if str(i.get("imagem") or "").startswith("http") else None,
+             "edital": i.get("url_edital") if str(i.get("url_edital") or "").startswith("http") else None,
+             "primeiro": str(i.get("created_at") or iso(t))[:19] + "+00:00", "inicial": True}
+        saida.append({k: x for k, x in e.items() if x not in (None, "")})
+    salvar(GEOCACHE, cache)
+    (SITE / "leilao.json").write_text(json.dumps({"gerado": iso(t), "lido": d.get("lido", ""), "anuncios": saida},
+                                                  ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    log(f"Leilões no site: {len(saida)} dentro do perímetro ({novas} endereços novos no mapa)")
+
 def gerar_fora_site(perim, t):
     """site/fora.json: anúncios que saíram do ar (aluguel e venda) com fotos e dados, para a página mostrar esmaecidos.
     A página só baixa quando a pessoa liga "Mostrar fora do ar" ou abre os Favoritos."""
@@ -4044,6 +4130,10 @@ def gerar_site(estado, meta):
     except Exception as e:
         log("Caixa (site): falhou:", repr(e)[:150])
     try:
+        gerar_leilao(perim, t)
+    except Exception as e:
+        log("Leilões (site): falhou:", repr(e)[:150])
+    try:
         enviar_alertas(lista, vendas_g)
     except Exception as e:
         log("Alertas: falhou:", repr(e)[:150])
@@ -4143,7 +4233,7 @@ def publicar():
                 subprocess.run(["git", *cmd], cwd=SITE.parent, check=True, capture_output=True, timeout=120)
         except Exception as e:
             log("Publicação: não consegui reler a página atual:", repr(e)[:200])
-    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json", "camada.bin", "muse.bin",
+    for nome in ("index.html", "dados.json", "venda.json", "config.json", "perimetro_padrao.json", "busca.json", "sites_novos.json", "caixa.json", "fora.json", "camada.bin", "muse.bin", "leilao.json",
                  "sw.js", "manifest.json", "icone-180.png", "icone-192.png", "icone-512.png"):
         if (SITE / nome).exists():
             shutil.copyfile(SITE / nome, PUBLICAR / nome)
