@@ -5,3 +5,4 @@ __pycache__/
 site/dados.json
 site/config.json
 site/perimetro_padrao.json
+site/leilao.json

@@ -3952,7 +3952,9 @@ def gerar_leilao(perim, t):
             log("Leilões (Cataldo): não consegui ler; mantenho a lista anterior:", repr(e)[:150])
     hoje = t.strftime("%Y-%m-%d")
     cache, novas, saida, vistos = carregar(GEOCACHE, {}), 0, [], set()
-    for i in d.get("itens") or []:
+    if not d.get("itens"):
+        return   # nunca leu a lista: não publica um arquivo vazio por cima do que está no ar
+    for i in sorted(d["itens"], key=lambda i: str(i.get("data_leilao1") or "")):
         datas = [(str(i.get(f"data_leilao{n}") or "")[:10], num(i.get(f"leilao{n}"))) for n in (1, 2)]
         prox = next(((dt, v) for dt, v in datas if dt >= hoje and v), None)   # a próxima praça, com o lance mínimo dela
         if not prox or not i.get("bairro") or not i.get("href"):
@@ -3964,7 +3966,7 @@ def gerar_leilao(perim, t):
         rua = re.split(r"\s*(?:,| - |\(|\bn[º°.]|\bapto?\b|\bapartamento\b|\bbloco\b)", i.get("endereco") or "", flags=re.I)[0].strip()
         nrua = re.search(r"(?:,\s*(?:n[º°.]\s*)?|\bn[º°.]\s*)(\d+)", i.get("endereco") or "", re.I)
         end = f"{rua} {nrua.group(1)}" if rua and nrua else rua
-        chave_dup = (sem_acento(i.get("endereco") or "").lower(), prox[0])   # o mesmo imóvel vem de mais de um site de leilão
+        chave_dup = (sem_acento(i.get("endereco") or "").lower(), i.get("area_total"), prox[1])   # o mesmo imóvel vem de mais de um site ou em mais de uma data
         if chave_dup in vistos:
             continue
         vistos.add(chave_dup)
